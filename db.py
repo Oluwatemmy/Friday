@@ -1,0 +1,84 @@
+"""Project state in SQLite: one row per project."""
+import sqlite3
+
+from config import DB_PATH
+
+_conn = sqlite3.connect(DB_PATH)
+_conn.row_factory = sqlite3.Row
+_conn.execute(
+    """CREATE TABLE IF NOT EXISTS projects (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        chat_id INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        stage TEXT NOT NULL,          -- research | plan | build: what a follow-up message runs
+        session_id TEXT,              -- Claude session to resume
+        workdir TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )"""
+)
+_conn.execute(
+    "CREATE TABLE IF NOT EXISTS active (chat_id INTEGER PRIMARY KEY, project_id INTEGER)"
+)
+# Columns added after the first version: add them to databases that already exist.
+_existing = {row["name"] for row in _conn.execute("PRAGMA table_info(projects)")}
+for _column in ("last_action", "last_summary", "prs", "updated_at", "status"):
+    if _column not in _existing:
+        _conn.execute(f"ALTER TABLE projects ADD COLUMN {_column} TEXT")
+_conn.commit()
+
+
+def create(chat_id: int, title: str, stage: str) -> int:
+    cur = _conn.execute(
+        "INSERT INTO projects (chat_id, title, stage) VALUES (?, ?, ?)",
+        (chat_id, title, stage),
+    )
+    _conn.commit()
+    set_active(chat_id, cur.lastrowid)
+    return cur.lastrowid
+
+
+def get(project_id: int):
+    return _conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+
+
+def update(project_id: int, **fields) -> None:
+    sets = ", ".join(f"{k} = ?" for k in fields)
+    _conn.execute(
+        f"UPDATE projects SET {sets}, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        (*fields.values(), project_id),
+    )
+    _conn.commit()
+
+
+def delete(project_id: int) -> None:
+    _conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
+    _conn.execute("DELETE FROM active WHERE project_id = ?", (project_id,))
+    _conn.commit()
+
+
+def list_for(chat_id: int):
+    return _conn.execute(
+        "SELECT * FROM projects WHERE chat_id = ? ORDER BY id DESC LIMIT 20", (chat_id,)
+    ).fetchall()
+
+
+def set_active(chat_id: int, project_id: int) -> None:
+    _conn.execute(
+        "INSERT INTO active (chat_id, project_id) VALUES (?, ?) "
+        "ON CONFLICT(chat_id) DO UPDATE SET project_id = excluded.project_id",
+        (chat_id, project_id),
+    )
+    _conn.commit()
+
+
+def get_active(chat_id: int):
+    row = _conn.execute("SELECT project_id FROM active WHERE chat_id = ?", (chat_id,)).fetchone()
+    return get(row["project_id"]) if row else None
+
+
+def mark_interrupted():
+    """Projects still marked running were cut off by a restart. Flag and return them."""
+    rows = _conn.execute("SELECT * FROM projects WHERE status = 'running'").fetchall()
+    _conn.execute("UPDATE projects SET status = 'interrupted' WHERE status = 'running'")
+    _conn.commit()
+    return rows

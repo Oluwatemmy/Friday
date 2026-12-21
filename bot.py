@@ -1,0 +1,455 @@
+"""Telegram bot: research -> pick -> plan -> approve -> build -> pull request."""
+import asyncio
+import json
+import logging
+import re
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.error import TelegramError
+from telegram.ext import (
+    Application,
+    CallbackQueryHandler,
+    CommandHandler,
+    ContextTypes,
+    MessageHandler,
+    filters,
+)
+
+import config
+import db
+import prompts
+from agent import AgentResult, run_agent
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)
+log = logging.getLogger("buildbot")
+
+RUNNING: dict[int, asyncio.Task] = {}  # project id -> running job
+
+COMMANDS = [
+    BotCommand("projects", "Open your saved projects"),
+    BotCommand("research", "Research a topic and suggest projects"),
+    BotCommand("plan", "Plan your own idea"),
+    BotCommand("stop", "Stop the running job"),
+    BotCommand("help", "Show help"),
+]
+
+STAGE_LABEL = {"research": "researched", "plan": "planned", "build": "built"}
+
+HELP = (
+    "/projects - open your saved projects\n"
+    "/research <topic> - research a topic and suggest projects\n"
+    "/plan <idea> - skip research and plan your own idea\n"
+    "/stop - stop the running job\n\n"
+    "Any other message goes to the active project as a follow-up, "
+    "for example \"make the backend FastAPI instead\"."
+)
+
+
+async def send_long(bot, chat_id: int, text: str, **kwargs) -> None:
+    text = text.strip() or "(no output)"
+    chunks = [text[i : i + 4000] for i in range(0, len(text), 4000)]
+    for i, chunk in enumerate(chunks):
+        extra = kwargs if i == len(chunks) - 1 else {}
+        await bot.send_message(chat_id, chunk, **extra)
+
+
+def workdir_for(project_id: int, title: str) -> Path:
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:30] or "project"
+    path = config.WORKSPACE_DIR / f"{project_id}-{slug}"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def gh_problem() -> str | None:
+    if not shutil.which("git"):
+        return "git is not installed on this computer."
+    if not shutil.which("gh"):
+        return "The GitHub CLI (gh) is not installed. Install it, then run: gh auth login"
+    if subprocess.run(["gh", "auth", "status"], capture_output=True).returncode != 0:
+        return "The GitHub CLI is not logged in. Run: gh auth login"
+    return None
+
+
+# --- what to send back after each stage ---------------------------------
+
+
+async def after_research(bot, chat_id: int, project, result: AgentResult) -> None:
+    ideas_file = Path(project["workdir"]) / "ideas.json"
+    buttons = None
+    try:
+        ideas = json.loads(ideas_file.read_text(encoding="utf-8"))
+        buttons = InlineKeyboardMarkup(
+            [
+                [InlineKeyboardButton(f"{i + 1}. {idea['name']}"[:60], callback_data=f"pick:{project['id']}:{i}")]
+                for i, idea in enumerate(ideas)
+            ]
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        log.warning("No usable ideas.json for project %s", project["id"])
+    await send_long(bot, chat_id, result.text, reply_markup=buttons)
+    report = Path(project["workdir"]) / "research.md"
+    if report.exists():
+        await bot.send_document(chat_id, report, caption="Full research")
+    await bot.send_message(chat_id, "Pick one to plan it, or reply to dig further.")
+
+
+async def after_plan(bot, chat_id: int, project, result: AgentResult) -> None:
+    buttons = InlineKeyboardMarkup(
+        [[InlineKeyboardButton("Approve and build", callback_data=f"build:{project['id']}")]]
+    )
+    plan = Path(project["workdir"]) / "PLAN.md"
+    if plan.exists():
+        await bot.send_document(chat_id, plan, caption="Full plan")
+    await send_long(bot, chat_id, result.text, reply_markup=buttons)
+    await bot.send_message(chat_id, "Approve to start building, or reply with changes.")
+
+
+async def after_build(bot, chat_id: int, project, result: AgentResult) -> None:
+    await send_long(bot, chat_id, result.text)
+
+
+AFTER = {"research": after_research, "plan": after_plan, "build": after_build, "report": after_build}
+
+
+# --- the project menu ---------------------------------------------------
+
+
+def status_of(project) -> str:
+    if project["id"] in RUNNING:
+        return "working now"
+    if project["status"] in (None, "done"):  # None: saved before status existed
+        return STAGE_LABEL.get(project["stage"], project["stage"])
+    return f"{project['stage']} {project['status']}"  # e.g. "build failed", "plan stopped"
+
+
+def can_build(project) -> bool:
+    """Only a finished plan that has not been approved yet can be built."""
+    return (
+        project["stage"] == "plan"
+        and project["status"] in (None, "done")
+        and project["id"] not in RUNNING
+    )
+
+
+def projects_menu(chat_id: int):
+    projects = db.list_for(chat_id)
+    if not projects:
+        return "No projects yet. Start one with /research <topic> or /plan <idea>.", None
+    rows = [
+        [InlineKeyboardButton(f"{p['title']} - {status_of(p)}"[:60], callback_data=f"open:{p['id']}")]
+        for p in projects
+    ]
+    return "Your projects. Tap one to open it.", InlineKeyboardMarkup(rows)
+
+
+def project_card(project):
+    pid = project["id"]
+    lines = [
+        project["title"],
+        f"Status: {status_of(project)}",
+        f"Started: {project['created_at']} UTC",
+        f"Last activity: {project['updated_at'] or project['created_at']} UTC",
+    ]
+    if pid in RUNNING and project["last_action"]:
+        lines.append(f"Doing now: {project['last_action']}")
+    if project["prs"]:
+        lines.append("Pull requests:\n" + project["prs"])
+    if project["last_summary"]:
+        lines.append("\nLast update:\n" + project["last_summary"][:1500])
+    lines.append("\nThis is now the active project: any message you send goes to it.")
+    rows = [[InlineKeyboardButton("Progress report", callback_data=f"report:{pid}")]]
+    if can_build(project):
+        rows.append([InlineKeyboardButton("Approve and build", callback_data=f"build:{pid}")])
+    rows.append(
+        [
+            InlineKeyboardButton("Files", callback_data=f"files:{pid}"),
+            InlineKeyboardButton("Remove", callback_data=f"remove:{pid}"),
+        ]
+    )
+    rows.append([InlineKeyboardButton("Back to projects", callback_data="menu:0")])
+    return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+# --- running a stage ----------------------------------------------------
+
+
+async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, prompt: str) -> None:
+    bot = app.bot
+    project = db.get(project_id)
+    label = f"[{project['title']}] {mode}"
+    started = time.monotonic()
+    last_edit = 0.0
+    status = None
+
+    async def on_progress(action: str) -> None:
+        nonlocal last_edit
+        if time.monotonic() - last_edit < 5:
+            return
+        last_edit = time.monotonic()
+        db.update(project_id, last_action=action)
+        minutes = int((time.monotonic() - started) // 60)
+        try:
+            await status.edit_text(f"{label}, {minutes} min\n{action}")
+        except TelegramError:
+            pass
+
+    async def finish(outcome: str, note: str | None = None) -> None:
+        if mode != "report":  # a report reads the project, it does not change its status
+            db.update(project_id, status=outcome)
+        minutes = int((time.monotonic() - started) // 60)
+        try:
+            if status:
+                await status.edit_text(f"{label}: {outcome} after {minutes} min")
+            if note:
+                await bot.send_message(chat_id, note)
+        except TelegramError:
+            log.exception("Could not report the outcome")
+
+    try:
+        status = await bot.send_message(chat_id, f"{label}: starting...")
+        result = await asyncio.wait_for(
+            run_agent(
+                prompt,
+                project["workdir"],
+                mode,
+                project["session_id"],
+                on_progress,
+                on_session=lambda session_id: db.update(project_id, session_id=session_id),
+            ),
+            timeout=config.JOB_TIMEOUT_MINUTES * 60,
+        )
+    except asyncio.CancelledError:
+        await finish("stopped", "Stopped. Reply to continue from where it left off.")
+        return
+    except asyncio.TimeoutError:
+        await finish(
+            "timed out",
+            f"Stopped after the {config.JOB_TIMEOUT_MINUTES} minute limit. Reply to continue from where it left off.",
+        )
+        return
+    except Exception as exc:  # report anything, the bot must keep running
+        log.exception("Job failed")
+        await finish("failed", f"The job crashed: {exc}\n\nReply to try again.")
+        return
+    finally:
+        RUNNING.pop(project_id, None)
+
+    fields = {"session_id": result.session_id, "last_summary": result.text}
+    prs = sorted(set(re.findall(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+", result.text)))
+    if prs:
+        known = (project["prs"] or "").split("\n")
+        fields["prs"] = "\n".join(sorted(set(prs) | {p for p in known if p}))
+    db.update(project_id, **fields)
+    if result.is_error:
+        await finish("failed")
+        await send_long(bot, chat_id, result.text + "\n\nReply to continue this project.")
+        return
+    await finish("done")
+    await AFTER[mode](bot, chat_id, db.get(project_id), result)
+
+
+async def start_stage(context, chat_id: int, project_id: int, mode: str, prompt: str) -> None:
+    if project_id in RUNNING:
+        await context.bot.send_message(chat_id, "This project is already working. Send /stop first.")
+        return
+    if mode == "build" and (problem := gh_problem()):
+        await context.bot.send_message(chat_id, problem)
+        return
+    if mode != "report":
+        # The stage moves when the job starts, so a follow-up after a failed build still
+        # runs as a build. Whether it finished is kept separately in status.
+        db.update(project_id, stage=mode, status="running")
+    RUNNING[project_id] = context.application.create_task(
+        run_stage(context.application, chat_id, project_id, mode, prompt)
+    )
+
+
+def new_project(chat_id: int, title: str, stage: str) -> int:
+    project_id = db.create(chat_id, title[:60], stage)
+    db.update(project_id, workdir=str(workdir_for(project_id, title)))
+    return project_id
+
+
+# --- handlers -----------------------------------------------------------
+
+
+async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text("I research, plan and build projects for you.\n\n" + HELP)
+
+
+async def cmd_research(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    topic = " ".join(context.args)
+    if not topic:
+        await update.message.reply_text("Usage: /research <topic>")
+        return
+    chat_id = update.effective_chat.id
+    project_id = new_project(chat_id, topic, "research")
+    await start_stage(context, chat_id, project_id, "research", prompts.RESEARCH.format(topic=topic))
+
+
+async def cmd_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    idea = " ".join(context.args)
+    if not idea:
+        await update.message.reply_text("Usage: /plan <your idea>")
+        return
+    chat_id = update.effective_chat.id
+    project_id = new_project(chat_id, idea, "plan")
+    await start_stage(context, chat_id, project_id, "plan", prompts.PLAN.format(idea=idea))
+
+
+async def cmd_projects(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    text, buttons = projects_menu(update.effective_chat.id)
+    await update.message.reply_text(text, reply_markup=buttons)
+
+
+async def cmd_stop(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    project = db.get_active(update.effective_chat.id)
+    task = RUNNING.get(project["id"]) if project else None
+    if not task:
+        await update.message.reply_text("Nothing is running for the active project.")
+        return
+    task.cancel()
+
+
+async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """A plain message continues the active project in its current stage."""
+    chat_id = update.effective_chat.id
+    project = db.get_active(chat_id)
+    if not project:
+        await update.message.reply_text(HELP)
+        return
+    if not project["session_id"] and project["id"] not in RUNNING:
+        # The first run never got going, so there is nothing to continue.
+        await update.message.reply_text(
+            "This project never got started. Begin again with /research <topic> or /plan <idea>."
+        )
+        return
+    await start_stage(context, chat_id, project["id"], project["stage"], update.message.text)
+
+
+async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if update.effective_user.id != config.ALLOWED_USER_ID:
+        return
+    await query.answer()
+    action, project_id, *rest = query.data.split(":")
+    chat_id = update.effective_chat.id
+    if action == "menu":
+        text, buttons = projects_menu(chat_id)
+        await query.edit_message_text(text, reply_markup=buttons)
+        return
+    project = db.get(int(project_id))
+    if not project or project["chat_id"] != chat_id:
+        await query.edit_message_text("That project no longer exists. Send /projects.")
+        return
+    db.set_active(chat_id, project["id"])
+    if action == "open":
+        text, buttons = project_card(project)
+        await query.edit_message_text(text, reply_markup=buttons)
+    elif action == "report":
+        if project["id"] in RUNNING:
+            action_now = db.get(project["id"])["last_action"] or "just started"
+            await context.bot.send_message(chat_id, f"Still working. Doing now: {action_now}")
+        elif not project["session_id"]:
+            await context.bot.send_message(chat_id, "Nothing has run for this project yet.")
+        else:
+            await start_stage(context, chat_id, project["id"], "report", prompts.REPORT)
+    elif action == "files":
+        sent = False
+        for name in ("research.md", "PLAN.md"):
+            path = Path(project["workdir"]) / name
+            if path.exists():
+                await context.bot.send_document(chat_id, path)
+                sent = True
+        await context.bot.send_message(chat_id, f"Project folder on your computer:\n{project['workdir']}"
+                                       + ("" if sent else "\nNo research or plan file yet."))
+    elif action == "remove":
+        confirm = InlineKeyboardMarkup(
+            [
+                [InlineKeyboardButton("Yes, remove from list", callback_data=f"removeyes:{project['id']}")],
+                [InlineKeyboardButton("Cancel", callback_data=f"open:{project['id']}")],
+            ]
+        )
+        await query.edit_message_text(
+            f"Remove \"{project['title']}\" from the list? Its files and GitHub repositories stay.",
+            reply_markup=confirm,
+        )
+    elif action == "removeyes":
+        if project["id"] in RUNNING:
+            RUNNING[project["id"]].cancel()
+        db.delete(project["id"])
+        text, buttons = projects_menu(chat_id)
+        await query.edit_message_text("Removed.\n\n" + text, reply_markup=buttons)
+    elif action == "pick":
+        if project["stage"] != "research" or project["id"] in RUNNING:
+            await context.bot.send_message(chat_id, "An idea was already picked for this project.")
+            return
+        try:
+            ideas = json.loads((Path(project["workdir"]) / "ideas.json").read_text(encoding="utf-8"))
+            idea = ideas[int(rest[0])]
+            idea["name"], idea["pitch"]
+        except (OSError, ValueError, KeyError, IndexError, TypeError):
+            await context.bot.send_message(chat_id, "I cannot read that idea any more. Reply asking for the ideas again.")
+            return
+        db.update(project["id"], title=idea["name"][:60])
+        prompt = prompts.PLAN.format(idea=f"{idea['name']}: {idea['pitch']}")
+        await start_stage(context, chat_id, project["id"], "plan", prompt)
+    elif action == "build":
+        if not can_build(project):
+            await context.bot.send_message(
+                chat_id, "This plan is not waiting for approval. Reply to the project to change or continue it."
+            )
+            return
+        await start_stage(context, chat_id, project["id"], "build", prompts.BUILD)
+
+
+async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Without this, a failure in a handler only reaches the log and the user sees nothing."""
+    log.error("Handler failed", exc_info=context.error)
+    if isinstance(update, Update) and update.effective_chat:
+        try:
+            await context.bot.send_message(update.effective_chat.id, f"Something went wrong: {context.error}")
+        except TelegramError:
+            pass
+
+
+async def on_startup(app: Application) -> None:
+    """Fill Telegram's menu button, and report jobs that a restart cut off."""
+    await app.bot.set_my_commands(COMMANDS)
+    for project in db.mark_interrupted():
+        try:
+            await app.bot.send_message(
+                project["chat_id"],
+                f"The bot restarted while \"{project['title']}\" was working. "
+                "Open it from /projects and reply to continue.",
+            )
+        except TelegramError:
+            log.exception("Could not report interrupted project %s", project["id"])
+
+
+def main() -> None:
+    if not config.TELEGRAM_BOT_TOKEN or not config.ALLOWED_USER_ID:
+        raise SystemExit("Set TELEGRAM_BOT_TOKEN and ALLOWED_USER_ID in .env (see .env.example).")
+    config.WORKSPACE_DIR.mkdir(parents=True, exist_ok=True)
+    # New messages only: without the second filter, editing an old message runs it again.
+    me = filters.User(user_id=config.ALLOWED_USER_ID) & filters.UpdateType.MESSAGE
+    app = Application.builder().token(config.TELEGRAM_BOT_TOKEN).post_init(on_startup).build()
+    app.add_handler(CommandHandler(["start", "help"], cmd_start, filters=me))
+    app.add_handler(CommandHandler("research", cmd_research, filters=me))
+    app.add_handler(CommandHandler("plan", cmd_plan, filters=me))
+    app.add_handler(CommandHandler("projects", cmd_projects, filters=me))
+    app.add_handler(CommandHandler("stop", cmd_stop, filters=me))
+    app.add_handler(MessageHandler(me & filters.TEXT & ~filters.COMMAND, on_text))
+    app.add_handler(CallbackQueryHandler(on_button))
+    app.add_error_handler(on_error)
+    log.info("Bot running. Press Ctrl+C to stop.")
+    app.run_polling()
+
+
+if __name__ == "__main__":
+    main()

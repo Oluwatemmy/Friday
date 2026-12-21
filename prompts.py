@@ -1,0 +1,47 @@
+SYSTEM_APPEND = """You are running unattended inside a Telegram bot. Nobody can answer questions \
+mid-run, so make sensible decisions yourself and note them. Stay inside the current working \
+directory. Your final message is sent to the user on Telegram: keep it short, plain text, no tables.
+
+Your installed skills are available: use any that make the work better. Where a skill or hook tells \
+you to ask the user something, wait for approval, or brainstorm with them first, do not stop: \
+choose for yourself, carry on, and say what you chose. Outside the build stage you have no shell, \
+so skip skills that need one."""
+
+RESEARCH = """Do thorough web research on this topic and find concrete software projects worth building:
+
+{topic}
+
+Search widely: existing products, gaps, what people complain about, what is feasible for one developer.
+Then:
+1. Write the full findings to research.md.
+2. Write ideas.json: a JSON list of 3 to 6 objects with keys "name" (max 40 characters) and \
+"pitch" (one or two sentences: what it is, who it is for, why it is worth building).
+End with a short summary of each idea, numbered in the same order as ideas.json."""
+
+PLAN = """Plan this project. Do not write any code yet.
+
+{idea}
+
+Write PLAN.md covering: goal and scope of the first version, tech stack with reasons, \
+architecture, and the repositories to create. Decide whether the frontend and backend belong in \
+one repository or separate ones, and say why. For each repository give its name, purpose, folder \
+layout, and an ordered task list. Also list how each part will be run and tested.
+End with a summary of the plan in under 15 lines."""
+
+REPORT = """Give me a progress report on this project. Look at the files in the working directory \
+and what you did so far. Do not change anything. Cover in under 15 lines: what is finished, what is \
+in progress or broken, what is left, the pull request links if any, and the next step you recommend."""
+
+BUILD = """The plan in PLAN.md is approved. Build it now.
+
+For each repository in the plan:
+1. Create a subfolder with the repository name and run git init there (default branch main).
+2. Commit only a README to main, create the GitHub repository with \
+`gh repo create <name> --private --source . --push`.
+3. Create the branch build/initial, implement everything on it, and run the code and its tests \
+until they pass.
+4. Commit in sensible steps, push the branch, and open a pull request into main with \
+`gh pr create`, describing what was built and how to run it.
+
+Never push work directly to main. Never commit secrets; use .env.example files.
+End with the pull request URL for each repository and anything that still needs doing by hand."""

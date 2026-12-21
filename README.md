@@ -1,0 +1,197 @@
+# Buildbot
+
+**A personal Telegram bot that turns a topic into a pull request.**
+
+Send it a topic from your phone. It researches the space, proposes project ideas, writes a plan for the one you pick, and after you approve, builds the project on your computer and opens pull requests on your GitHub. It runs locally on the [Claude Agent SDK](https://docs.claude.com/en/api/agent-sdk/overview) and uses your Claude subscription.
+
+```mermaid
+flowchart LR
+    A["/research topic"] --> B[Ideas as buttons]
+    B -->|tap an idea| C[PLAN.md]
+    P["/plan idea"] --> C
+    C -->|Approve and build| D[Code, tests, commits]
+    D --> E[Pull request per repository]
+```
+
+## Contents
+
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Usage](#usage)
+- [How it works](#how-it-works)
+- [Safety](#safety)
+- [Limitations](#limitations)
+- [Troubleshooting](#troubleshooting)
+
+## Features
+
+- **Research.** Searches the web for existing products, gaps and complaints, then sends 3 to 6 project ideas as buttons along with the full findings as a file.
+- **Planning.** Writes a `PLAN.md` covering scope, tech stack, architecture, repositories and an ordered task list. Nothing is built until you approve it.
+- **Building.** Creates private GitHub repositories, implements the plan on a branch, runs the code and its tests, and opens a pull request for each repository.
+- **Follow-ups in plain language.** Any message you send continues the active project: "use Postgres instead", "fix the failing test".
+- **Your skills come along.** Every skill and plugin skill installed in your Claude Code is available to the agent in each stage.
+- **Several projects at once.** Each project keeps its own folder, stage and Claude session, and you switch between them from a menu.
+- **Live progress.** A status message shows what the agent is doing and for how long, and you can ask for a progress report at any time.
+- **Single user.** Only one Telegram account, the one you configure, can use the bot.
+
+## Requirements
+
+| Tool | Why |
+|---|---|
+| Python 3.10 or newer | Runs the bot |
+| [Git](https://git-scm.com/) | The build stage commits and pushes |
+| [GitHub CLI](https://cli.github.com/) (`gh`), logged in | Creates repositories and pull requests |
+| [Claude Code](https://docs.claude.com/en/docs/claude-code/overview) with a Claude subscription | Provides the token the agent runs on |
+| A Telegram account | To talk to the bot |
+
+## Installation
+
+1. Get the code and open a terminal in its folder.
+
+2. Create a virtual environment and install the dependencies.
+
+   Windows:
+   ```
+   python -m venv .venv
+   .venv\Scripts\activate
+   pip install -r requirements.txt
+   ```
+
+   macOS and Linux:
+   ```
+   python -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
+
+3. Log in to GitHub:
+   ```
+   gh auth login
+   ```
+
+4. Create your Telegram bot: message [@BotFather](https://t.me/BotFather), send `/newbot`, and copy the token it gives you.
+
+5. Find your Telegram user id: message [@userinfobot](https://t.me/userinfobot).
+
+6. Get a Claude token for your subscription:
+   ```
+   claude setup-token
+   ```
+
+7. Copy `.env.example` to `.env` and fill in the values from steps 4 to 6.
+
+## Configuration
+
+All settings live in `.env`.
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `TELEGRAM_BOT_TOKEN` | Yes | | Token from @BotFather |
+| `ALLOWED_USER_ID` | Yes | | Your numeric Telegram user id. Nobody else can use the bot |
+| `CLAUDE_CODE_OAUTH_TOKEN` | No | | Token from `claude setup-token`. Leave empty if you are already logged in with `claude` on this computer |
+| `CLAUDE_MODEL` | No | SDK default | Model to use for every stage |
+| `MAX_TURNS` | No | `200` | Most agent turns allowed in one run |
+| `JOB_TIMEOUT_MINUTES` | No | `180` | A job is stopped after this many minutes. Reply to continue it |
+| `WORKSPACE_DIR` | No | `workspace` | Folder where project folders are created |
+
+> **Billing.** Make sure `ANTHROPIC_API_KEY` is not set on your computer. If it is, runs are billed to the API instead of your subscription.
+
+## Usage
+
+Start the bot:
+
+```
+python bot.py
+```
+
+It works for as long as this window stays open. Then open your bot in Telegram.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `/research <topic>` | Researches the topic and sends project ideas as buttons |
+| `/plan <idea>` | Skips research and plans your own idea |
+| `/projects` | Opens the menu of your saved projects |
+| `/stop` | Stops the job running for the active project |
+| `/help` | Shows the command list |
+| any other message | Follow-up to the active project, in its current stage |
+
+### A typical session
+
+1. Send `/research tools for freelance invoicing`.
+2. Read the summary, open `research.md` if you want the detail, and tap the idea you like.
+3. Read the plan. Reply with changes ("make the backend FastAPI") as many times as you need.
+4. Tap **Approve and build**.
+5. Receive the pull request links, review them on GitHub and merge.
+
+### The projects menu
+
+`/projects` lists your 20 most recent projects with their status. Tapping one makes it the active project and shows:
+
+- its status, start time and last activity
+- what it is doing right now, if a job is running
+- its pull request links and the last update
+- **Progress report**: what is finished, what is left and the recommended next step
+- **Files**: sends `research.md` and `PLAN.md` and shows the project folder path
+- **Remove**: takes the project off the list. Its files and GitHub repositories stay
+
+## How it works
+
+```
+buildbot/
+├── bot.py            Telegram handlers, the project menu, running and reporting stages
+├── agent.py          Wrapper around the Claude Agent SDK: one run, with progress
+├── prompts.py        The instructions for each stage
+├── db.py             Project state in SQLite
+├── config.py         Settings loaded from .env
+├── test_buildbot.py  Checks for the guards: python test_buildbot.py
+├── buildbot.db       Created on first run
+└── workspace/        One folder per project
+```
+
+Every project moves through stages. Each stage is one agent run inside the project's own folder, and each run resumes the same Claude session, so the agent remembers the research when it plans and the plan when it builds.
+
+| Stage | What the agent may use | What it produces |
+|---|---|---|
+| Research | Web search, web fetch, file tools | `research.md`, `ideas.json` |
+| Plan | Web search, web fetch, file tools | `PLAN.md` |
+| Build | Everything above plus the shell | Repositories, commits, pull requests |
+| Report | Read-only file tools | A short status summary |
+
+In the build stage, for each repository in the plan the agent creates a private GitHub repository with only a README on `main`, does all the work on the branch `build/initial`, runs the code and tests, and opens a pull request into `main`.
+
+Project state (title, stage, status, session, folder, pull request links, last update) is stored in `buildbot.db`, so your projects are still there after a restart.
+
+## Safety
+
+- **One user.** Commands and buttons from anyone other than `ALLOWED_USER_ID` are ignored.
+- **File tools stay in the project folder.** In every stage, reading, writing and searching files outside the project's own folder is blocked (the one exception: it may read, not write, your installed skill and plugin files), so a web page read during research cannot make the agent open files elsewhere on your computer.
+- **The bot token stays with the bot.** The Telegram token is removed from the environment before any agent starts.
+- **No shell before approval.** Research, planning and progress reports cannot run shell commands. Only the build stage can, and it starts only when you tap **Approve and build**.
+- **Not a sandbox.** During a build the agent runs shell commands on your computer as you. The file tools are confined to the project folder, but shell commands are not: there it is an instruction, not an enforced limit. Run the bot on a machine and account you are comfortable with.
+- **Private by default.** Repositories are created private.
+- **Nothing lands on main unreviewed.** Work goes to a branch with a pull request. Merging is up to you.
+- **Secrets stay local.** `.env`, the database and the workspace are excluded from Git.
+
+## Limitations
+
+- Jobs do not survive a restart. When the bot starts again it tells you which projects were cut off, and a reply to the project continues it from its saved session.
+- The bot must be running on your computer to respond. There is no hosted mode.
+- It is built for one person. There are no accounts, roles or shared projects.
+
+## Troubleshooting
+
+| Message or symptom | What to do |
+|---|---|
+| `Set TELEGRAM_BOT_TOKEN and ALLOWED_USER_ID in .env` | Create `.env` from `.env.example` and fill in both values |
+| The bot does not answer | Check that `python bot.py` is still running and that `ALLOWED_USER_ID` is your own id |
+| `The GitHub CLI (gh) is not installed` | Install it from [cli.github.com](https://cli.github.com/), then run `gh auth login` |
+| `The GitHub CLI is not logged in` | Run `gh auth login` |
+| `This plan is not waiting for approval` | The button is from an earlier step. Reply to the project to change or continue it |
+| `This project never got started` | Its first run ended before a session existed. Start again with `/research` or `/plan` |
+| `This project is already working` | Wait for it to finish, or send `/stop` first |
+| No idea buttons after research | The agent did not write a usable `ideas.json`. Reply asking it to write the file again |
+| Runs are charged to the API | Remove `ANTHROPIC_API_KEY` from your environment |

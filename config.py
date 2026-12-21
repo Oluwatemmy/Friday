@@ -1,0 +1,30 @@
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).parent
+
+
+def _load_env_file() -> None:
+    env_file = ROOT / ".env"
+    if not env_file.exists():
+        return
+    for line in env_file.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        value = value.strip().strip('"').strip("'")
+        if value:
+            os.environ.setdefault(key.strip(), value)
+
+
+_load_env_file()
+
+# Taken out of the environment so the agent's shell commands do not inherit it.
+TELEGRAM_BOT_TOKEN = os.environ.pop("TELEGRAM_BOT_TOKEN", "")
+ALLOWED_USER_ID = int(os.environ.get("ALLOWED_USER_ID") or 0)
+CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL") or None
+MAX_TURNS = int(os.environ.get("MAX_TURNS") or 200)
+JOB_TIMEOUT_MINUTES = int(os.environ.get("JOB_TIMEOUT_MINUTES") or 180)
+WORKSPACE_DIR = (ROOT / os.environ.get("WORKSPACE_DIR", "workspace")).resolve()
+DB_PATH = ROOT / "buildbot.db"
