@@ -271,7 +271,10 @@ def test_systemd_unit_keeps_the_bot_alive_and_private_networks_closed():
     unit.read(config.ROOT / "deploy" / "friday.service", encoding="utf-8")
     service = unit["Service"]
     assert service["User"] == "friday" and service["Restart"] == "always"
-    assert service["ExecStart"] == "/home/friday/friday/.venv/bin/python bot.py"
+    # It runs the release that `current` points at, and keeps its data outside the releases.
+    assert service["WorkingDirectory"] == "/home/friday/current"
+    assert service["ExecStart"] == "/home/friday/current/.venv/bin/python bot.py"
+    assert service["Environment"] == "FRIDAY_DATA=/home/friday/friday"
     assert (service["MemoryHigh"], service["MemoryMax"], service["CPUQuota"]) == ("1200M", "1600M", "150%")
     assert service["OOMPolicy"] == "continue"  # a build killed for memory must not stop the bot
     denied = service["IPAddressDeny"].split()
@@ -299,7 +302,7 @@ def test_sandbox_is_off_by_default_and_fails_closed_when_on():
     # The bot's own files and the Claude login are unreadable, but not the rest of ~/.claude (skills).
     denied = settings["filesystem"]["denyRead"]
     home = Path.home()
-    assert {str(config.ROOT / ".env"), str(config.DB_PATH), str(config.LOG_PATH),
+    assert {str(config.DATA_DIR / ".env"), str(config.DB_PATH), str(config.LOG_PATH),
             str(home / ".claude" / ".credentials.json")} <= set(denied)
     assert str(home / ".claude") not in denied
     assert settings["filesystem"]["allowWrite"] == [str(home / ".cache"), str(home / ".npm")]
@@ -354,6 +357,50 @@ def test_titles_are_cut_at_a_word_not_mid_word():
     assert long.startswith(kept) and long[len(kept)] == " "  # ends on a whole word
     assert bot.short_title("todoage") == "todoage"
     assert bot.short_title("x" * 60) == "x" * 60
+
+
+def test_data_folder_follows_friday_data_and_defaults_to_the_code_folder():
+    import subprocess
+    import sys
+    import tempfile
+
+    code = ("import config; print(config.DATA_DIR); print(config.DB_PATH); print(config.LOG_PATH); "
+            "print(config.WORKSPACE_DIR); print(config.ALLOWED_USER_ID)")
+
+    def load(extra):
+        env = {k: v for k, v in os.environ.items() if k not in ("FRIDAY_DATA", "ALLOWED_USER_ID", "WORKSPACE_DIR")}
+        out = subprocess.run([sys.executable, "-c", code], env=dict(env, **extra),
+                             capture_output=True, text=True, cwd=config.ROOT)
+        assert out.returncode == 0, out.stderr
+        return out.stdout.split("\n")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        data = Path(tmp).resolve()
+        (data / ".env").write_text("ALLOWED_USER_ID=4242\n", encoding="utf-8")
+        got = load({"FRIDAY_DATA": str(data)})
+        assert got[:4] == [str(data), str(data / "friday.db"), str(data / "friday.log"), str(data / "workspace")]
+        assert got[4] == "4242"  # .env is read from the data folder
+    root = Path(config.ROOT).resolve()
+    assert load({})[0] == str(root)  # unset: everything stays beside the code, as before
+
+
+def test_deploy_script_and_workflow_keep_their_safety_properties():
+    script = (config.ROOT / "deploy" / "friday-deploy").read_text(encoding="utf-8")
+    assert script.startswith("#!/usr/bin/env bash") and "set -euo pipefail" in script
+    assert "\r" not in script  # must have Unix line endings to run on the server
+    # Code from the repository runs as the app user, never as root.
+    for step in ("git clone", "python3 -m venv", "pip\" install", "test_friday.py"):
+        line = next(l for l in script.splitlines() if step in l and not l.lstrip().startswith("#"))
+        assert "as_app" in line, line
+    # Tests come before the switch, and the switch before the restart.
+    assert script.index("test_friday.py") < script.index('point_current_at "$release"') < script.index('systemctl restart')
+    assert "Rolled back" in script and 'FRIDAY_DATA="$scratch"' in script
+
+    workflow = (config.ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+    assert "needs: test" in workflow
+    assert "github.event_name != 'pull_request'" in workflow  # pull requests never reach the key
+    assert "StrictHostKeyChecking=yes" in workflow and "ssh-keyscan" not in workflow
+    assert "contents: read" in workflow
 
 
 if __name__ == "__main__":

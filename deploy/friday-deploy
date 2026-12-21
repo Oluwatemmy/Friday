@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# Deploys the newest commit on main to this server. Run as root; takes no arguments.
+#
+#   /home/friday/friday/              data: .env, friday.db, friday.log, workspace/ (never replaced)
+#   /home/friday/releases/<id>/       one folder per deployed commit, each with its own .venv
+#   /home/friday/current              link to the release that is running
+#
+# What it does: fetch main into a new release folder, install requirements, run the tests,
+# wait until no job is running, point `current` at the new release and restart the service.
+# If the service is not healthy afterwards, it points `current` back and restarts again.
+#
+# Everything that runs code from the repository (git, pip, the tests) runs as the `friday`
+# user. Root is used only to switch the link and restart the service.
+#
+# Install or update this script by hand, as root. A deploy never replaces it, or the
+# service file: otherwise anyone who can merge to main would get root on this server.
+#
+#   install -m 755 -o root -g root /home/friday/current/deploy/friday-deploy /usr/local/bin/friday-deploy
+#
+# Exit codes: 0 deployed or already up to date, 1 setup problem, 2 tests failed,
+# 3 a job was still running, 4 unhealthy after the restart (rolled back).
+set -euo pipefail
+
+REPO="https://github.com/Oluwatemmy/Friday.git"
+APP_USER="friday"
+BASE="/home/friday"
+DATA="$BASE/friday"
+RELEASES="$BASE/releases"
+CURRENT="$BASE/current"
+SERVICE="friday"
+KEEP=5              # releases to keep, for rolling back by hand
+WAIT_MINUTES=20     # how long to wait for a running job before giving up
+HEALTH_SECONDS=20   # how long the restarted bot must stay up to count as healthy
+
+say() { echo "[deploy] $*"; }
+
+# Run a command as the app user with a clean environment, so nothing of root's leaks in.
+as_app() {
+    runuser -u "$APP_USER" -- env -i HOME="$BASE" PATH="/usr/local/bin:/usr/bin:/bin" LANG="C.UTF-8" "$@"
+}
+
+[ "$(id -u)" -eq 0 ] || { say "Run this as root."; exit 1; }
+id "$APP_USER" >/dev/null 2>&1 || { say "The user $APP_USER does not exist."; exit 1; }
+cd "$BASE"
+
+# One deploy at a time.
+exec 9>/run/lock/friday-deploy.lock
+flock -n 9 || { say "Another deploy is already running."; exit 1; }
+
+sha="$(as_app git ls-remote "$REPO" refs/heads/main | cut -f1)"
+[[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { say "Could not read main from $REPO."; exit 1; }
+
+previous="$(readlink -f "$CURRENT" 2>/dev/null || true)"
+if [ -n "$previous" ] && [ -f "$previous/.deployed-commit" ] && [ "$(cat "$previous/.deployed-commit")" = "$sha" ]; then
+    say "Already running ${sha:0:7}. Nothing to do."
+    exit 0
+fi
+
+# --- build the release ---------------------------------------------------
+
+release="$RELEASES/$(date -u +%Y%m%d-%H%M%S)-${sha:0:7}"
+say "Building ${sha:0:7} in $release"
+as_app mkdir -p "$RELEASES"
+discard() { rm -rf -- "$release"; }
+
+as_app git clone --quiet --depth 1 --branch main "$REPO" "$release" || { discard; say "Clone failed."; exit 1; }
+sha="$(as_app git -C "$release" rev-parse HEAD)"   # main may have moved since ls-remote
+as_app python3 -m venv "$release/.venv" || { discard; say "Could not create the virtual environment."; exit 1; }
+as_app "$release/.venv/bin/pip" install --quiet --disable-pip-version-check -r "$release/requirements.txt" \
+    || { discard; say "Installing requirements failed."; exit 1; }
+
+# The tests get an empty data folder of their own, so they never touch the real one.
+scratch="$(as_app mktemp -d)"
+if ! (cd "$release" && as_app env FRIDAY_DATA="$scratch" "$release/.venv/bin/python" test_friday.py); then
+    rm -rf -- "$scratch"; discard
+    say "Tests failed. Nothing was changed."
+    exit 2
+fi
+rm -rf -- "$scratch"
+echo "$sha" | as_app tee "$release/.deployed-commit" >/dev/null
+
+# --- wait for a quiet moment ---------------------------------------------
+
+# A restart cuts a running job off, so wait while the bot has one.
+running_jobs() {
+    as_app "$release/.venv/bin/python" - "$DATA/friday.db" <<'PY' 2>/dev/null || echo 0
+import sqlite3, sys
+db = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
+print(db.execute("SELECT COUNT(*) FROM projects WHERE status = 'running'").fetchone()[0])
+PY
+}
+
+if systemctl is-active --quiet "$SERVICE"; then
+    waited=0
+    while [ "$(running_jobs)" != "0" ]; do
+        if [ "$waited" -ge $((WAIT_MINUTES * 60)) ]; then
+            discard
+            say "A job was still running after $WAIT_MINUTES minutes. Not deployed; run the deploy again later."
+            exit 3
+        fi
+        [ "$waited" -eq 0 ] && say "A job is running. Waiting up to $WAIT_MINUTES minutes for it to finish."
+        sleep 30
+        waited=$((waited + 30))
+    done
+fi
+
+# --- switch and restart ----------------------------------------------------
+
+point_current_at() {   # replace the link in one step, so there is never a moment without it
+    ln -sfn "$1" "$CURRENT.new"
+    mv -T "$CURRENT.new" "$CURRENT"
+}
+
+# Healthy means: the same process is still running after HEALTH_SECONDS. A bot that
+# crashes on start is restarted by systemd, which shows up as a new process id.
+healthy() {
+    sleep 3
+    local pid
+    pid="$(systemctl show -p MainPID --value "$SERVICE")"
+    [ "$pid" != "0" ] || return 1
+    sleep "$HEALTH_SECONDS"
+    [ "$(systemctl is-active "$SERVICE")" = "active" ] && [ "$(systemctl show -p MainPID --value "$SERVICE")" = "$pid" ]
+}
+
+point_current_at "$release"
+
+if ! systemctl cat "$SERVICE" >/dev/null 2>&1; then
+    say "Release ${sha:0:7} is ready, but the $SERVICE service is not installed yet."
+    say "Install it:  cp $CURRENT/deploy/friday.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now $SERVICE"
+    exit 0
+fi
+
+systemctl restart "$SERVICE"
+if healthy; then
+    say "Deployed ${sha:0:7}. The service is running."
+else
+    say "The service is not healthy on ${sha:0:7}. Last log lines:"
+    journalctl -u "$SERVICE" -n 15 --no-pager || true
+    if [ -n "$previous" ] && [ -d "$previous" ]; then
+        point_current_at "$previous"
+        systemctl restart "$SERVICE"
+        discard
+        say "Rolled back to the previous release."
+    else
+        say "There is no previous release to roll back to."
+    fi
+    exit 4
+fi
+
+# --- tidy up and report what needs a human ---------------------------------
+
+# Keep the newest releases; never remove the one that is running.
+ls -1dt "$RELEASES"/*/ 2>/dev/null | tail -n +$((KEEP + 1)) | while read -r old; do
+    [ "$(readlink -f "$old")" = "$(readlink -f "$CURRENT")" ] || rm -rf -- "$old"
+done
+
+if ! cmp -s "$release/deploy/friday.service" "/etc/systemd/system/$SERVICE.service"; then
+    say "NOTE: deploy/friday.service differs from the installed service file. Review and install it by hand."
+fi
+if ! cmp -s "$release/deploy/friday-deploy" "$0"; then
+    say "NOTE: deploy/friday-deploy differs from this installed script. Review and install it by hand."
+fi

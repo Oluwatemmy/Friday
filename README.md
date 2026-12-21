@@ -99,6 +99,7 @@ All settings live in `.env`.
 | `MAX_CONCURRENT_JOBS` | No | `2` | How many projects may work at the same time. Progress reports are not counted |
 | `GH_TOKEN` | No | | A fine-grained GitHub token used instead of `gh auth login`. Meant for a server |
 | `GITHUB_OWNER` | No | | Create repositories under this organization instead of your personal account |
+| `FRIDAY_DATA` | No | the code folder | Where `.env`, the database, the log and the workspace live. Set in the service file on a server, not in `.env` |
 | `SANDBOX` | No | off | Linux and macOS only. Set to `1` to confine the build stage's shell commands. See [Safety](#safety) |
 | `SANDBOX_EXTRA_DOMAINS` | No | | Extra hosts sandboxed commands may reach, separated by spaces or commas |
 | `WORKSPACE_DIR` | No | `workspace` | Folder where project folders are created |
@@ -137,7 +138,7 @@ If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass
 
 ### Running on a Linux server
 
-`deploy/friday.service` is a systemd unit that runs the bot as its own `friday` user. It starts after the network is up, restarts on failure, caps memory and CPU so builds cannot starve other projects on the server, and blocks connections to private network addresses. The setup and day-to-day commands are in the comments at the top of that file.
+`deploy/friday.service` is a systemd unit that runs the bot as its own `friday` user, from the release that `/home/friday/current` points at. It starts after the network is up, restarts on failure, caps memory and CPU so builds cannot starve other projects on the server, and blocks connections to private network addresses. The setup and day-to-day commands are in the comments at the top of that file.
 
 On a shared server, turn the sandbox on:
 
@@ -182,6 +183,54 @@ Two things behave differently inside the sandbox:
 
 - **Only Python and Node package hosts are allowed by default.** A project in another language needs its package hosts added to `SANDBOX_EXTRA_DOMAINS`, for example `crates.io static.crates.io` for Rust or `proxy.golang.org sum.golang.org` for Go.
 - **Each sandboxed command gets its own private network.** A server started in one command cannot be called from another. To test a running server, the agent has to start it and call it within the same command.
+
+### Automatic deploy on merge to main
+
+`.github/workflows/deploy.yml` runs the tests on every pull request. On a push to `main` it runs them again and then asks the server to deploy over SSH. The server does the work itself with `deploy/friday-deploy`:
+
+1. Fetches `main` into a new folder under `/home/friday/releases/`, installs the requirements and runs the tests there.
+2. Waits up to 20 minutes while a job is running, because a restart cuts a job off. If it is still running, the deploy fails and can be re-run from the Actions tab.
+3. Points `/home/friday/current` at the new release and restarts the service.
+4. If the bot is not still running 20 seconds later, it points the link back, restarts again and fails the deploy.
+
+`.env`, the database, the log and the workspace live in `/home/friday/friday` (set by `FRIDAY_DATA` in the service file), so a deploy never touches them.
+
+What keeps this safe:
+
+- **The key can only deploy.** The SSH key belongs to a `deploy` user whose `authorized_keys` line forces the deploy script, and a sudo rule allows that user this one script and nothing else. A leaked key can only trigger a deploy of what is already on `main`.
+- **Repository code never runs as root.** The script fetches, installs and tests as the `friday` user. Root only switches the link and restarts the service.
+- **Root-level files are updated by hand.** A deploy never replaces the service file or the deploy script itself; it prints a note when they differ from the repository.
+- **Pull requests never reach the key.** The deploy job runs only for `main`.
+
+The workflow needs three repository secrets (Settings, Secrets and variables, Actions):
+
+| Secret | What it is |
+|---|---|
+| `DEPLOY_SSH_KEY` | The private half of a key made only for deploys |
+| `DEPLOY_HOST` | The server's address |
+| `DEPLOY_KNOWN_HOSTS` | One line: `friday-server` followed by the server's public host key, so the workflow knows it reached the right server |
+
+Server setup, once, as root:
+
+```bash
+# 1. The deploy script, and a first release.
+install -m 755 -o root -g root deploy/friday-deploy /usr/local/bin/friday-deploy
+friday-deploy
+
+# 2. A user that can run only that script.
+useradd --create-home --shell /bin/bash deploy
+echo 'deploy ALL=(root) NOPASSWD: /usr/local/bin/friday-deploy ""' > /etc/sudoers.d/friday-deploy
+chmod 440 /etc/sudoers.d/friday-deploy && visudo -cf /etc/sudoers.d/friday-deploy
+
+# 3. A key for it. The private half goes into the DEPLOY_SSH_KEY secret and is then deleted here.
+ssh-keygen -t ed25519 -N "" -C friday-deploy -f /root/friday-deploy-key
+install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+echo "command=\"sudo /usr/local/bin/friday-deploy\",restrict $(cat /root/friday-deploy-key.pub)" > /home/deploy/.ssh/authorized_keys
+chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys
+
+# 4. The line for the DEPLOY_KNOWN_HOSTS secret (public, safe to show).
+echo "friday-server $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
+```
 
 ### Commands
 
@@ -229,7 +278,9 @@ friday/
 ├── test_friday.py  Checks for the guards: python test_friday.py
 ├── service.ps1       Runs the bot in the background on Windows
 ├── deploy/
-│   └── friday.service   Runs the bot under systemd on a Linux server
+│   ├── friday.service   Runs the bot under systemd on a Linux server
+│   └── friday-deploy    Deploys the newest main on the server
+├── .github/workflows/deploy.yml   Tests every pull request, deploys main
 ├── friday.log      Created on first run
 ├── friday.db       Created on first run
 └── workspace/        One folder per project

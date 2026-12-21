@@ -1,13 +1,20 @@
 # Friday as a systemd service on a Linux server.
 #
-# Assumes a user called "friday" with the code in /home/friday/friday and a virtual
-# environment in .venv there. One-time setup, as root unless marked otherwise:
+# Layout, all under the home folder of a user called "friday":
+#
+#   /home/friday/friday/           data: .env, friday.db, friday.log, workspace/
+#   /home/friday/releases/<id>/    one folder per deployed commit, each with its own .venv
+#   /home/friday/current           link to the release that is running
+#
+# One-time setup, as root unless marked otherwise:
 #
 #   apt install bubblewrap socat git gh python3-venv      (the sandbox needs bubblewrap and socat)
 #   useradd --create-home friday                          (skip if `id friday` shows the user already exists)
-#   as friday:  clone the code to ~/friday, create .venv, pip install -r requirements.txt
-#   as friday:  create ~/friday/.env with SANDBOX=1, GH_TOKEN and CLAUDE_CODE_OAUTH_TOKEN set
+#   as friday:  mkdir ~/friday, then create ~/friday/.env with SANDBOX=1, GH_TOKEN and CLAUDE_CODE_OAUTH_TOKEN set
 #   as friday:  GH_TOKEN=<the token> gh auth setup-git    (lets git push use the token)
+#
+#   Put deploy/friday-deploy from the repository at /usr/local/bin/friday-deploy (mode 755, owned
+#   by root) and run it. It builds the first release and creates /home/friday/current.
 #
 # Ubuntu 24.04 and later only. If builds fail with "apply-seccomp: write /proc/self/setgroups
 # ... Permission denied", an AppArmor profile (bwrap-userns-restrict) is stopping the sandbox
@@ -17,7 +24,7 @@
 #
 #   su - friday -c "bwrap --ro-bind / / --unshare-user --dev /dev --proc /proc unshare -Ur true && echo nested-ok"
 #
-#   cp deploy/friday.service /etc/systemd/system/friday.service
+#   cp /home/friday/current/deploy/friday.service /etc/systemd/system/friday.service
 #   systemctl daemon-reload
 #   systemctl enable --now friday
 #
@@ -25,8 +32,12 @@
 #
 #   systemctl status friday        is it running?
 #   journalctl -u friday -f        live output (the bot also writes friday.log)
-#   systemctl restart friday       after changing .env or updating the code
+#   systemctl restart friday       after changing .env
+#   friday-deploy                  update to the newest commit on main (also runs on every merge)
 #   systemctl disable --now friday stop it and keep it from starting at boot
+#
+# A deploy never replaces this file. After it changes in the repository, copy it again by
+# hand, then: systemctl daemon-reload && systemctl restart friday
 
 [Unit]
 Description=Friday Telegram build bot
@@ -35,8 +46,10 @@ Wants=network-online.target
 
 [Service]
 User=friday
-WorkingDirectory=/home/friday/friday
-ExecStart=/home/friday/friday/.venv/bin/python bot.py
+WorkingDirectory=/home/friday/current
+ExecStart=/home/friday/current/.venv/bin/python bot.py
+# Where .env, the database, the log and the workspace live. They stay put across deploys.
+Environment=FRIDAY_DATA=/home/friday/friday
 Restart=always
 RestartSec=10
 
