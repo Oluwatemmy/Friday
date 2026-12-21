@@ -50,6 +50,10 @@ or that you judge wrong, leave it and say why.
 End with, for each pull request: what you changed, what you left alone and why, and whether its \
 checks pass now. If there was nothing to fix, say so."""
 
+FROM_RESEARCH = """
+
+The background research for this idea is in research.md in this folder. Read it first."""
+
 BUILD = """The plan in PLAN.md is approved. Build it now.
 
 For each repository in the plan:

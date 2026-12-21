@@ -145,7 +145,7 @@ If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass
 ### A typical session
 
 1. Send `/research tools for freelance invoicing`.
-2. Read the summary, open `research.md` if you want the detail, and tap the idea you like.
+2. Read the summary, open `research.md` if you want the detail, and tap the idea you like. You can come back and tap another idea later: it is planned as its own project from the same research.
 3. Read the plan. Reply with changes ("make the backend FastAPI") as many times as you need.
 4. Tap **Approve and build**.
 5. Receive the pull request links and review them on GitHub.

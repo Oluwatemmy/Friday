@@ -293,20 +293,21 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
     await AFTER[mode](bot, chat_id, db.get(project_id), result)
 
 
-async def start_stage(context, chat_id: int, project_id: int, mode: str, prompt: str) -> None:
+async def start_stage(context, chat_id: int, project_id: int, mode: str, prompt: str) -> bool:
+    """Start a job. Returns False, after telling the user why, when it cannot start."""
     if project_id in RUNNING:
         await context.bot.send_message(chat_id, "This project is already working. Send /stop first.")
-        return
+        return False
     if mode != "report" and len(RUNNING) >= config.MAX_CONCURRENT_JOBS:  # a report is short, let it through
         await context.bot.send_message(
             chat_id,
             f"{len(RUNNING)} projects are already working, which is the limit. "
             "Wait for one to finish, or open one from /projects and send /stop, then try again.",
         )
-        return
+        return False
     if mode == "build" and (problem := gh_problem()):
         await context.bot.send_message(chat_id, problem)
-        return
+        return False
     if mode != "report":
         # The stage moves when the job starts, so a follow-up after a failed build still
         # runs as a build. Whether it finished is kept separately in status.
@@ -314,12 +315,20 @@ async def start_stage(context, chat_id: int, project_id: int, mode: str, prompt:
     RUNNING[project_id] = context.application.create_task(
         run_stage(context.application, chat_id, project_id, mode, prompt)
     )
+    return True
 
 
 def new_project(chat_id: int, title: str, stage: str) -> int:
     project_id = db.create(chat_id, title[:60], stage)
     db.update(project_id, workdir=str(workdir_for(project_id, title)))
     return project_id
+
+
+async def start_new(context, chat_id: int, project_id: int, mode: str, prompt: str) -> None:
+    """Start a project's first job. If it cannot start, drop the project so no empty one is left in the list."""
+    if not await start_stage(context, chat_id, project_id, mode, prompt):
+        shutil.rmtree(db.get(project_id)["workdir"], ignore_errors=True)
+        db.delete(project_id)
 
 
 # --- handlers -----------------------------------------------------------
@@ -336,7 +345,7 @@ async def cmd_research(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     chat_id = update.effective_chat.id
     project_id = new_project(chat_id, topic, "research")
-    await start_stage(context, chat_id, project_id, "research", prompts.RESEARCH.format(topic=topic))
+    await start_new(context, chat_id, project_id, "research", prompts.RESEARCH.format(topic=topic))
 
 
 async def cmd_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -346,7 +355,7 @@ async def cmd_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     chat_id = update.effective_chat.id
     project_id = new_project(chat_id, idea, "plan")
-    await start_stage(context, chat_id, project_id, "plan", prompts.PLAN.format(idea=idea))
+    await start_new(context, chat_id, project_id, "plan", prompts.PLAN.format(idea=idea))
 
 
 async def cmd_projects(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -433,8 +442,8 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         text, buttons = projects_menu(chat_id)
         await query.edit_message_text("Removed.\n\n" + text, reply_markup=buttons)
     elif action == "pick":
-        if project["stage"] != "research" or project["id"] in RUNNING:
-            await context.bot.send_message(chat_id, "An idea was already picked for this project.")
+        if project["stage"] == "research" and project["id"] in RUNNING:
+            await context.bot.send_message(chat_id, "The research is still running. Pick once it has finished.")
             return
         try:
             ideas = json.loads((Path(project["workdir"]) / "ideas.json").read_text(encoding="utf-8"))
@@ -443,9 +452,20 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         except (OSError, ValueError, KeyError, IndexError, TypeError):
             await context.bot.send_message(chat_id, "I cannot read that idea any more. Reply asking for the ideas again.")
             return
-        db.update(project["id"], title=idea["name"][:60])
         prompt = prompts.PLAN.format(idea=f"{idea['name']}: {idea['pitch']}")
-        await start_stage(context, chat_id, project["id"], "plan", prompt)
+        if project["stage"] == "research":  # the first pick turns the research project into this idea
+            db.update(project["id"], title=idea["name"][:60])
+            await start_stage(context, chat_id, project["id"], "plan", prompt)
+            return
+        # The research project has moved on with another idea: plan this one as its own
+        # project, in its own folder, with a copy of the research to work from.
+        new_id = new_project(chat_id, idea["name"], "plan")
+        for name in ("research.md", "ideas.json"):
+            source = Path(project["workdir"]) / name
+            if source.exists():
+                shutil.copy(source, Path(db.get(new_id)["workdir"]) / name)
+        await context.bot.send_message(chat_id, f"Planning \"{idea['name']}\" as a new project from the same research.")
+        await start_new(context, chat_id, new_id, "plan", prompt + prompts.FROM_RESEARCH)
     elif action == "build":
         if not can_build(project):
             await context.bot.send_message(
