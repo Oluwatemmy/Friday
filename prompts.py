@@ -54,6 +54,15 @@ FROM_RESEARCH = """
 
 The background research for this idea is in research.md in this folder. Read it first."""
 
+def build(owner: str = "") -> str:
+    """The build prompt. With an owner, repositories are created under it (an organization)."""
+    if not owner:
+        return BUILD
+    return BUILD.replace("gh repo create <name>", f"gh repo create {owner}/<name>") + (
+        f"\nCreate every repository under the GitHub owner {owner}, never under the personal account."
+    )
+
+
 BUILD = """The plan in PLAN.md is approved. Build it now.
 
 For each repository in the plan:

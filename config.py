@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).parent
@@ -30,6 +31,12 @@ MAX_CONCURRENT_JOBS = int(os.environ.get("MAX_CONCURRENT_JOBS") or 2)
 WORKSPACE_DIR = (ROOT / os.environ.get("WORKSPACE_DIR", "workspace")).resolve()
 DB_PATH = ROOT / "friday.db"
 LOG_PATH = ROOT / "friday.log"
+
+# Optional: create repositories under this owner (an organization), not the personal account.
+GITHUB_OWNER = (os.environ.get("GITHUB_OWNER") or "").strip()
+if GITHUB_OWNER and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", GITHUB_OWNER):
+    # It goes into a command the agent runs, so it must be a plain GitHub name.
+    raise SystemExit("GITHUB_OWNER in .env must be a GitHub user or organization name.")
 
 # Linux and macOS only: confine the build stage's shell commands (see sandbox_settings in agent.py).
 SANDBOX = (os.environ.get("SANDBOX") or "").strip().lower() in ("1", "true", "on", "yes")

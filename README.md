@@ -97,6 +97,8 @@ All settings live in `.env`.
 | `MAX_TURNS` | No | `200` | Most agent turns allowed in one run |
 | `JOB_TIMEOUT_MINUTES` | No | `180` | A job is stopped after this many minutes. Reply to continue it |
 | `MAX_CONCURRENT_JOBS` | No | `2` | How many projects may work at the same time. Progress reports are not counted |
+| `GH_TOKEN` | No | | A fine-grained GitHub token used instead of `gh auth login`. Meant for a server |
+| `GITHUB_OWNER` | No | | Create repositories under this organization instead of your personal account |
 | `SANDBOX` | No | off | Linux and macOS only. Set to `1` to confine the build stage's shell commands. See [Safety](#safety) |
 | `SANDBOX_EXTRA_DOMAINS` | No | | Extra hosts sandboxed commands may reach, separated by spaces or commas |
 | `WORKSPACE_DIR` | No | `workspace` | Folder where project folders are created |

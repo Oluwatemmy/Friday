@@ -188,6 +188,31 @@ def test_restart_flags_running_projects():
     assert db.mark_interrupted() == []
 
 
+def test_github_owner_changes_the_build_prompt_only_when_set():
+    import prompts
+
+    assert prompts.build("") == prompts.BUILD  # empty: exactly today's prompt
+    assert prompts.build() == prompts.BUILD
+    owned = prompts.build("acme-labs")
+    assert "gh repo create acme-labs/<name> --private" in owned
+    assert "gh repo create <name>" not in owned
+    assert "under the GitHub owner acme-labs" in owned
+
+
+def test_github_owner_must_be_a_plain_name():
+    import subprocess
+    import sys
+
+    def load(owner):
+        env = dict(os.environ, GITHUB_OWNER=owner)
+        return subprocess.run([sys.executable, "-c", "import config; print(config.GITHUB_OWNER)"],
+                              env=env, capture_output=True, text=True, cwd=config.ROOT)
+
+    assert load("acme-labs").stdout.strip() == "acme-labs"
+    assert load("acme; rm -rf ~").returncode != 0
+    assert load("--web").returncode != 0
+
+
 def test_sandbox_is_off_by_default_and_fails_closed_when_on():
     real = config.SANDBOX
     config.SANDBOX = False
