@@ -4,10 +4,18 @@
 # environment in .venv there. One-time setup, as root unless marked otherwise:
 #
 #   apt install bubblewrap socat git gh python3-venv      (the sandbox needs bubblewrap and socat)
-#   useradd --create-home friday
+#   useradd --create-home friday                          (skip if `id friday` shows the user already exists)
 #   as friday:  clone the code to ~/friday, create .venv, pip install -r requirements.txt
 #   as friday:  create ~/friday/.env with SANDBOX=1, GH_TOKEN and CLAUDE_CODE_OAUTH_TOKEN set
 #   as friday:  GH_TOKEN=<the token> gh auth setup-git    (lets git push use the token)
+#
+# Ubuntu 24.04 and later only. If builds fail with "apply-seccomp: write /proc/self/setgroups
+# ... Permission denied", an AppArmor profile (bwrap-userns-restrict) is stopping the sandbox
+# from creating the nested user namespace it needs. The README section "Ubuntu 24.04 and
+# later: let the sandbox start" has the commands to run as root, and this check, which must
+# print nested-ok (run it again after a reboot):
+#
+#   su - friday -c "bwrap --ro-bind / / --unshare-user --dev /dev --proc /proc unshare -Ur true && echo nested-ok"
 #
 #   cp deploy/friday.service /etc/systemd/system/friday.service
 #   systemctl daemon-reload
