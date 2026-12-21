@@ -82,8 +82,9 @@ def gh_problem() -> str | None:
         return "git is not installed on this computer."
     if not shutil.which("gh"):
         return "The GitHub CLI (gh) is not installed. Install it, then run: gh auth login"
+    # gh also accepts a token in GH_TOKEN (set in .env) in place of a login, which suits a server.
     if subprocess.run(["gh", "auth", "status"], capture_output=True, stdin=subprocess.DEVNULL).returncode != 0:
-        return "The GitHub CLI is not logged in. Run: gh auth login"
+        return "The GitHub CLI is not logged in. Run: gh auth login, or set GH_TOKEN in .env"
     return None
 
 
@@ -487,7 +488,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 chat_id, "This plan is not waiting for approval. Reply to the project to change or continue it."
             )
             return
-        await start_stage(context, chat_id, project["id"], "build", prompts.BUILD)
+        await start_stage(context, chat_id, project["id"], "build", prompts.build(config.GITHUB_OWNER))
     elif action == "fix":
         if not can_fix(project):
             await context.bot.send_message(chat_id, "There is no finished pull request to fix for this project right now.")

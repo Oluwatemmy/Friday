@@ -1,0 +1,51 @@
+# Friday as a systemd service on a Linux server.
+#
+# Assumes a user called "friday" with the code in /home/friday/friday and a virtual
+# environment in .venv there. One-time setup, as root unless marked otherwise:
+#
+#   apt install bubblewrap socat git gh python3-venv      (the sandbox needs bubblewrap and socat)
+#   useradd --create-home friday
+#   as friday:  clone the code to ~/friday, create .venv, pip install -r requirements.txt
+#   as friday:  create ~/friday/.env with SANDBOX=1, GH_TOKEN and CLAUDE_CODE_OAUTH_TOKEN set
+#   as friday:  GH_TOKEN=<the token> gh auth setup-git    (lets git push use the token)
+#
+#   cp deploy/friday.service /etc/systemd/system/friday.service
+#   systemctl daemon-reload
+#   systemctl enable --now friday
+#
+# Day to day:
+#
+#   systemctl status friday        is it running?
+#   journalctl -u friday -f        live output (the bot also writes friday.log)
+#   systemctl restart friday       after changing .env or updating the code
+#   systemctl disable --now friday stop it and keep it from starting at boot
+
+[Unit]
+Description=Friday Telegram build bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=friday
+WorkingDirectory=/home/friday/friday
+ExecStart=/home/friday/friday/.venv/bin/python bot.py
+Restart=always
+RestartSec=10
+
+# Keep builds from starving whatever else runs on this server. Above MemoryHigh the
+# service is slowed and pushed to swap; at MemoryMax the kernel kills a process in it.
+MemoryHigh=1200M
+MemoryMax=1600M
+CPUQuota=150%
+# When that kill happens, keep the service running. The default (stop) would take the
+# bot down along with the build that ran out of memory.
+OOMPolicy=continue
+
+# Nothing the bot starts may talk to private network addresses: other services on this
+# machine's internal networks, or the cloud provider's metadata service.
+# Loopback (127.0.0.0/8 and ::1) is left open on purpose: the system DNS resolver listens
+# there, and so does the sandbox's own proxy that sandboxed commands reach the internet through.
+IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 fc00::/7 fe80::/10
+
+[Install]
+WantedBy=multi-user.target

@@ -33,7 +33,7 @@ flowchart LR
 - **Follow-ups in plain language.** Any message you send continues the active project: "use Postgres instead", "fix the failing test".
 - **Your skills come along.** Every skill and plugin skill installed in your Claude Code is available to the agent in each stage.
 - **Fixes its own pull requests.** One tap sends the agent back to address review comments and failing checks on the pull requests it opened.
-- **Runs in the background.** On Windows it can start at logon with no window and restart itself if it dies.
+- **Runs in the background.** On Windows it can start at logon with no window and restart itself if it dies. On a Linux server it runs under systemd, with an optional sandbox for build commands.
 - **Several projects at once.** Each project keeps its own folder, stage and Claude session, and you switch between them from a menu.
 - **Live progress.** A status message shows what the agent is doing and for how long, and you can ask for a progress report at any time.
 - **Single user.** Only one Telegram account, the one you configure, can use the bot.
@@ -97,6 +97,10 @@ All settings live in `.env`.
 | `MAX_TURNS` | No | `200` | Most agent turns allowed in one run |
 | `JOB_TIMEOUT_MINUTES` | No | `180` | A job is stopped after this many minutes. Reply to continue it |
 | `MAX_CONCURRENT_JOBS` | No | `2` | How many projects may work at the same time. Progress reports are not counted |
+| `GH_TOKEN` | No | | A fine-grained GitHub token used instead of `gh auth login`. Meant for a server |
+| `GITHUB_OWNER` | No | | Create repositories under this organization instead of your personal account |
+| `SANDBOX` | No | off | Linux and macOS only. Set to `1` to confine the build stage's shell commands. See [Safety](#safety) |
+| `SANDBOX_EXTRA_DOMAINS` | No | | Extra hosts sandboxed commands may reach, separated by spaces or commas |
 | `WORKSPACE_DIR` | No | `workspace` | Folder where project folders are created |
 
 > **Billing.** Make sure `ANTHROPIC_API_KEY` is not set on your computer. If it is, runs are billed to the API instead of your subscription.
@@ -130,6 +134,21 @@ This starts the bot now and at every logon, and starts it again within 5 minutes
 After changing the code or `.env`, run `install` again to restart it. Everything the bot logs goes to `friday.log`.
 
 If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass -File service.ps1 install`.
+
+### Running on a Linux server
+
+`deploy/friday.service` is a systemd unit that runs the bot as its own `friday` user. It starts after the network is up, restarts on failure, caps memory and CPU so builds cannot starve other projects on the server, and blocks connections to private network addresses. The setup and day-to-day commands are in the comments at the top of that file.
+
+On a shared server, turn the sandbox on:
+
+1. Install the `bubblewrap` and `socat` packages. The sandbox cannot start without them, and with `SANDBOX=1` a build then fails instead of running unconfined.
+2. In `.env`, set `SANDBOX=1` and a fine-grained `GH_TOKEN`. Set `GITHUB_OWNER` if repositories should go to an organization.
+3. Run `gh auth setup-git` once as the `friday` user, so `git push` can use the token.
+
+Two things behave differently inside the sandbox:
+
+- **Only Python and Node package hosts are allowed by default.** A project in another language needs its package hosts added to `SANDBOX_EXTRA_DOMAINS`, for example `crates.io static.crates.io` for Rust or `proxy.golang.org sum.golang.org` for Go.
+- **Each sandboxed command gets its own private network.** A server started in one command cannot be called from another. To test a running server, the agent has to start it and call it within the same command.
 
 ### Commands
 
@@ -176,6 +195,8 @@ friday/
 ├── config.py         Settings loaded from .env
 ├── test_friday.py  Checks for the guards: python test_friday.py
 ├── service.ps1       Runs the bot in the background on Windows
+├── deploy/
+│   └── friday.service   Runs the bot under systemd on a Linux server
 ├── friday.log      Created on first run
 ├── friday.db       Created on first run
 └── workspace/        One folder per project
@@ -200,7 +221,9 @@ Project state (title, stage, status, session, folder, pull request links, last u
 - **File tools stay in the project folder.** In every stage, reading, writing and searching files outside the project's own folder is blocked (the one exception: it may read, not write, your installed skill and plugin files), so a web page read during research cannot make the agent open files elsewhere on your computer.
 - **The bot token stays with the bot.** The Telegram token is removed from the environment before any agent starts.
 - **No shell before approval.** Research, planning and progress reports cannot run shell commands. Only the build stage can, and it starts only when you tap **Approve and build**.
-- **Not a sandbox.** During a build the agent runs shell commands on your computer as you. The file tools are confined to the project folder, but shell commands are not: there it is an instruction, not an enforced limit. Run the bot on a machine and account you are comfortable with.
+- **Shell commands are confined only with `SANDBOX=1`.** There are two modes:
+  - **Sandbox on** (Linux and macOS): the build stage's commands can write only inside the project folder and the package caches (`~/.cache`, `~/.npm`). They can reach only GitHub, PyPI, npm, nodejs.org and the hosts in `SANDBOX_EXTRA_DOMAINS`. They cannot read the bot's `.env`, database or log, or the Claude login, and they do not see the Claude token. If the sandbox cannot start, the job fails instead of running unconfined.
+  - **Sandbox off** (the default, and always on Windows): the agent runs shell commands on your computer as you. The file tools are confined to the project folder, but shell commands are not: there it is an instruction, not an enforced limit. Run the bot on a machine and account you are comfortable with.
 - **Private by default.** Repositories are created private.
 - **Review fixes are private only.** The fix job acts on pull request comments with a shell available, so the bot refuses to start it unless GitHub confirms every repository involved is private. On a public repository a stranger's comment would otherwise become instructions to an agent on your computer.
 - **Nothing lands on main unreviewed.** Work goes to a branch with a pull request. Merging is up to you.
@@ -209,7 +232,7 @@ Project state (title, stage, status, session, folder, pull request links, last u
 ## Limitations
 
 - Jobs do not survive a restart. When the bot starts again it tells you which projects were cut off, and a reply to the project continues it from its saved session.
-- The bot must be running on your computer to respond. There is no hosted mode, and the background script is Windows only.
+- The bot must be running on your computer to respond. There is no hosted mode. The background script is Windows only; on a Linux server use the systemd unit.
 - Review fixes start when you tap the button. The bot does not watch pull requests for new comments by itself.
 - It is built for one person. There are no accounts, roles or shared projects.
 
