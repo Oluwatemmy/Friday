@@ -1,4 +1,5 @@
 """Thin wrapper around the Claude Agent SDK: run one stage and report progress."""
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -75,6 +76,37 @@ def _path_guard(cwd: str):
     return guard
 
 
+# Claude Code settings passed with every run. An empty string turns off the line Claude Code
+# otherwise adds to commits ("Co-Authored-By: Claude ...") and to pull request descriptions
+# ("Generated with Claude Code"). See https://code.claude.com/docs/en/settings-reference
+SETTINGS = {"attribution": {"commit": "", "pr": ""}}
+
+_ATTRIBUTION = re.compile(
+    r"co-authored-by:[^\n]*(claude|anthropic)|generated with[^\n]*claude code|noreply@anthropic\.com", re.I
+)
+# Commands that write a commit message, a tag message or text on GitHub.
+_WRITES_TEXT = re.compile(r"\bgit\b.*\b(commit|merge|tag|rebase|am|notes|cherry-pick|revert)\b|\bgh\b", re.I | re.S)
+
+
+def adds_attribution(command: str) -> bool:
+    """True for a shell command that would put Claude attribution into a commit or onto GitHub."""
+    return bool(_ATTRIBUTION.search(command) and _WRITES_TEXT.search(command))
+
+
+async def _attribution_guard(input_data, tool_use_id, context):
+    """PreToolUse hook: the setting stops Claude Code suggesting attribution; this refuses it outright."""
+    if not adds_attribution(str((input_data.get("tool_input") or {}).get("command") or "")):
+        return {}
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "Projects built here carry no Claude attribution. Run this again without "
+            "the Co-Authored-By: Claude line or the Generated with Claude Code line.",
+        }
+    }
+
+
 def sandbox_settings() -> dict | None:
     """Limits for the build stage's shell commands, or None when SANDBOX is off.
 
@@ -123,6 +155,27 @@ def _describe(block: ToolUseBlock) -> str:
     return f"{block.name}: {str(detail)[:150]}".strip(": ")
 
 
+def agent_options(cwd: str, mode: str, resume: str | None = None) -> ClaudeAgentOptions:
+    return ClaudeAgentOptions(
+        cwd=cwd,
+        resume=resume,
+        model=config.CLAUDE_MODEL,
+        max_turns=config.MAX_TURNS,
+        permission_mode="acceptEdits",
+        system_prompt={"type": "preset", "preset": "claude_code", "append": SYSTEM_APPEND},
+        skills="all",  # every installed skill and plugin skill, in every stage
+        settings=json.dumps(SETTINGS),
+        hooks={
+            "PreToolUse": [
+                HookMatcher(matcher=FILE_TOOLS, hooks=[_path_guard(cwd)]),
+                HookMatcher(matcher="Bash", hooks=[_attribution_guard]),
+            ]
+        },
+        sandbox=sandbox_settings() if mode == "build" else None,  # only the build stage has a shell
+        **MODES[mode],
+    )
+
+
 async def run_agent(
     prompt: str,
     cwd: str,
@@ -131,18 +184,7 @@ async def run_agent(
     on_progress: Callable[[str], Awaitable[None]] | None = None,
     on_session: Callable[[str], None] | None = None,
 ) -> AgentResult:
-    options = ClaudeAgentOptions(
-        cwd=cwd,
-        resume=resume,
-        model=config.CLAUDE_MODEL,
-        max_turns=config.MAX_TURNS,
-        permission_mode="acceptEdits",
-        system_prompt={"type": "preset", "preset": "claude_code", "append": SYSTEM_APPEND},
-        skills="all",  # every installed skill and plugin skill, in every stage
-        hooks={"PreToolUse": [HookMatcher(matcher=FILE_TOOLS, hooks=[_path_guard(cwd)])]},
-        sandbox=sandbox_settings() if mode == "build" else None,  # only the build stage has a shell
-        **MODES[mode],
-    )
+    options = agent_options(cwd, mode, resume)
     last_text = ""
     session_id = resume
     result: AgentResult | None = None
