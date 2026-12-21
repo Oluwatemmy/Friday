@@ -2,5 +2,5 @@
 .venv/
 __pycache__/
 workspace/
-buildbot.db
-buildbot.log*
+*.db
+*.log*

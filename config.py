@@ -28,5 +28,5 @@ MAX_TURNS = int(os.environ.get("MAX_TURNS") or 200)
 JOB_TIMEOUT_MINUTES = int(os.environ.get("JOB_TIMEOUT_MINUTES") or 180)
 MAX_CONCURRENT_JOBS = int(os.environ.get("MAX_CONCURRENT_JOBS") or 2)
 WORKSPACE_DIR = (ROOT / os.environ.get("WORKSPACE_DIR", "workspace")).resolve()
-DB_PATH = ROOT / "buildbot.db"
-LOG_PATH = ROOT / "buildbot.log"
+DB_PATH = ROOT / "friday.db"
+LOG_PATH = ROOT / "friday.log"

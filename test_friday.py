@@ -1,4 +1,4 @@
-"""Checks for the logic that guards the bot. Run: python test_buildbot.py"""
+"""Checks for the logic that guards the bot. Run: python test_friday.py"""
 import os
 import tempfile
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 os.environ["TELEGRAM_BOT_TOKEN"] = "test-token"
 import config
 
-config.DB_PATH = ":memory:"  # must be set before db is imported, so tests never touch buildbot.db
+config.DB_PATH = ":memory:"  # must be set before db is imported, so tests never touch friday.db
 
 import bot
 import db

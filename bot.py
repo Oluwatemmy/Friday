@@ -34,7 +34,7 @@ logging.basicConfig(
     ],
 )
 logging.getLogger("httpx").setLevel(logging.WARNING)
-log = logging.getLogger("buildbot")
+log = logging.getLogger("friday")
 
 RUNNING: dict[int, asyncio.Task] = {}  # project id -> running job
 

@@ -1,7 +1,13 @@
 """Project state in SQLite: one row per project."""
 import sqlite3
+from pathlib import Path
 
 from config import DB_PATH
+
+# The bot used to be called Buildbot: carry its saved projects over on the first start.
+_old = Path(DB_PATH).with_name("buildbot.db")
+if DB_PATH != ":memory:" and not Path(DB_PATH).exists() and _old.exists():
+    _old.rename(DB_PATH)
 
 _conn = sqlite3.connect(DB_PATH)
 _conn.row_factory = sqlite3.Row

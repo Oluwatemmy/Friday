@@ -1,4 +1,4 @@
-# Buildbot
+# Friday
 
 **A personal Telegram bot that turns a topic into a pull request.**
 
@@ -127,7 +127,7 @@ This starts the bot now and at every logon, and starts it again within 5 minutes
 | `.\service.ps1 status` | Show whether it is running and the last log lines |
 | `.\service.ps1 remove` | Stop it and remove the task |
 
-After changing the code or `.env`, run `install` again to restart it. Everything the bot logs goes to `buildbot.log`.
+After changing the code or `.env`, run `install` again to restart it. Everything the bot logs goes to `friday.log`.
 
 If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass -File service.ps1 install`.
 
@@ -167,16 +167,16 @@ If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass
 ## How it works
 
 ```
-buildbot/
+friday/
 ├── bot.py            Telegram handlers, the project menu, running and reporting stages
 ├── agent.py          Wrapper around the Claude Agent SDK: one run, with progress
 ├── prompts.py        The instructions for each stage
 ├── db.py             Project state in SQLite
 ├── config.py         Settings loaded from .env
-├── test_buildbot.py  Checks for the guards: python test_buildbot.py
+├── test_friday.py  Checks for the guards: python test_friday.py
 ├── service.ps1       Runs the bot in the background on Windows
-├── buildbot.log      Created on first run
-├── buildbot.db       Created on first run
+├── friday.log      Created on first run
+├── friday.db       Created on first run
 └── workspace/        One folder per project
 ```
 
@@ -191,7 +191,7 @@ Every project moves through stages. Each stage is one agent run inside the proje
 
 In the build stage, for each repository in the plan the agent creates a private GitHub repository with only a README on `main`, does all the work on the branch `build/initial`, runs the code and tests, and opens a pull request into `main`.
 
-Project state (title, stage, status, session, folder, pull request links, last update) is stored in `buildbot.db`, so your projects are still there after a restart.
+Project state (title, stage, status, session, folder, pull request links, last update) is stored in `friday.db`, so your projects are still there after a restart.
 
 ## Safety
 
