@@ -68,6 +68,18 @@ def test_status_and_build_button():
     del bot.RUNNING[pid]
 
 
+def test_fix_button_needs_a_built_project_with_pull_requests():
+    pid = db.create(1, "fixable", "build")
+    assert not bot.can_fix(db.get(pid))  # nothing to fix before a pull request exists
+    db.update(pid, prs="https://github.com/me/app/pull/1", status="done")
+    assert bot.can_fix(db.get(pid))
+    bot.RUNNING[pid] = None
+    assert not bot.can_fix(db.get(pid))
+    del bot.RUNNING[pid]
+    db.update(pid, stage="plan")
+    assert not bot.can_fix(db.get(pid))
+
+
 def test_job_limit_refuses_extra_jobs_but_not_reports():
     import asyncio
     from types import SimpleNamespace

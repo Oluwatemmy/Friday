@@ -118,7 +118,12 @@ async def after_plan(bot, chat_id: int, project, result: AgentResult) -> None:
 
 
 async def after_build(bot, chat_id: int, project, result: AgentResult) -> None:
-    await send_long(bot, chat_id, result.text)
+    buttons = None
+    if can_fix(project):
+        buttons = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("Fix reviews and failing checks", callback_data=f"fix:{project['id']}")]]
+        )
+    await send_long(bot, chat_id, result.text, reply_markup=buttons)
 
 
 AFTER = {"research": after_research, "plan": after_plan, "build": after_build, "report": after_build}
@@ -142,6 +147,11 @@ def can_build(project) -> bool:
         and project["status"] in (None, "done")
         and project["id"] not in RUNNING
     )
+
+
+def can_fix(project) -> bool:
+    """A built project with pull requests can be sent back to deal with reviews and checks."""
+    return bool(project["prs"]) and project["stage"] == "build" and project["id"] not in RUNNING
 
 
 def projects_menu(chat_id: int):
@@ -173,6 +183,8 @@ def project_card(project):
     rows = [[InlineKeyboardButton("Progress report", callback_data=f"report:{pid}")]]
     if can_build(project):
         rows.append([InlineKeyboardButton("Approve and build", callback_data=f"build:{pid}")])
+    if can_fix(project):
+        rows.append([InlineKeyboardButton("Fix reviews and failing checks", callback_data=f"fix:{pid}")])
     rows.append(
         [
             InlineKeyboardButton("Files", callback_data=f"files:{pid}"),
@@ -421,6 +433,11 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             )
             return
         await start_stage(context, chat_id, project["id"], "build", prompts.BUILD)
+    elif action == "fix":
+        if not can_fix(project):
+            await context.bot.send_message(chat_id, "There is no finished pull request to fix for this project right now.")
+            return
+        await start_stage(context, chat_id, project["id"], "build", prompts.FIX.format(prs=project["prs"]))
 
 
 async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:

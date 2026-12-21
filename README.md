@@ -32,6 +32,7 @@ flowchart LR
 - **Building.** Creates private GitHub repositories, implements the plan on a branch, runs the code and its tests, and opens a pull request for each repository.
 - **Follow-ups in plain language.** Any message you send continues the active project: "use Postgres instead", "fix the failing test".
 - **Your skills come along.** Every skill and plugin skill installed in your Claude Code is available to the agent in each stage.
+- **Fixes its own pull requests.** One tap sends the agent back to address review comments and failing checks on the pull requests it opened.
 - **Runs in the background.** On Windows it can start at logon with no window and restart itself if it dies.
 - **Several projects at once.** Each project keeps its own folder, stage and Claude session, and you switch between them from a menu.
 - **Live progress.** A status message shows what the agent is doing and for how long, and you can ask for a progress report at any time.
@@ -147,7 +148,9 @@ If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass
 2. Read the summary, open `research.md` if you want the detail, and tap the idea you like.
 3. Read the plan. Reply with changes ("make the backend FastAPI") as many times as you need.
 4. Tap **Approve and build**.
-5. Receive the pull request links, review them on GitHub and merge.
+5. Receive the pull request links and review them on GitHub.
+6. Left review comments, or a check failed? Tap **Fix reviews and failing checks** and the agent pushes fixes to the same branch.
+7. Merge when you are happy.
 
 ### The projects menu
 
@@ -157,6 +160,7 @@ If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass
 - what it is doing right now, if a job is running
 - its pull request links and the last update
 - **Progress report**: what is finished, what is left and the recommended next step
+- **Fix reviews and failing checks**: shown once the project has pull requests. The agent reads the review comments and check results, fixes them on the pull request's branch and pushes. It never merges
 - **Files**: sends `research.md` and `PLAN.md` and shows the project folder path
 - **Remove**: takes the project off the list. Its files and GitHub repositories stay
 
@@ -203,7 +207,8 @@ Project state (title, stage, status, session, folder, pull request links, last u
 ## Limitations
 
 - Jobs do not survive a restart. When the bot starts again it tells you which projects were cut off, and a reply to the project continues it from its saved session.
-- The bot must be running on your computer to respond. There is no hosted mode.
+- The bot must be running on your computer to respond. There is no hosted mode, and the background script is Windows only.
+- Review fixes start when you tap the button. The bot does not watch pull requests for new comments by itself.
 - It is built for one person. There are no accounts, roles or shared projects.
 
 ## Troubleshooting
