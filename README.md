@@ -94,6 +94,7 @@ All settings live in `.env`.
 | `CLAUDE_MODEL` | No | SDK default | Model to use for every stage |
 | `MAX_TURNS` | No | `200` | Most agent turns allowed in one run |
 | `JOB_TIMEOUT_MINUTES` | No | `180` | A job is stopped after this many minutes. Reply to continue it |
+| `MAX_CONCURRENT_JOBS` | No | `2` | How many projects may work at the same time. Progress reports are not counted |
 | `WORKSPACE_DIR` | No | `workspace` | Folder where project folders are created |
 
 > **Billing.** Make sure `ANTHROPIC_API_KEY` is not set on your computer. If it is, runs are billed to the API instead of your subscription.
@@ -192,6 +193,7 @@ Project state (title, stage, status, session, folder, pull request links, last u
 | `The GitHub CLI is not logged in` | Run `gh auth login` |
 | `This plan is not waiting for approval` | The button is from an earlier step. Reply to the project to change or continue it |
 | `This project never got started` | Its first run ended before a session existed. Start again with `/research` or `/plan` |
+| `... projects are already working, which is the limit` | Wait for one to finish, stop one, or raise `MAX_CONCURRENT_JOBS` |
 | `This project is already working` | Wait for it to finish, or send `/stop` first |
 | No idea buttons after research | The agent did not write a usable `ideas.json`. Reply asking it to write the file again |
 | Runs are charged to the API | Remove `ANTHROPIC_API_KEY` from your environment |

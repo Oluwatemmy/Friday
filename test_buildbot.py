@@ -68,6 +68,34 @@ def test_status_and_build_button():
     del bot.RUNNING[pid]
 
 
+def test_job_limit_refuses_extra_jobs_but_not_reports():
+    import asyncio
+    from types import SimpleNamespace
+
+    sent, started = [], []
+
+    async def send_message(chat_id, text):
+        sent.append(text)
+
+    def create_task(coro):
+        coro.close()
+        started.append(1)
+
+    context = SimpleNamespace(bot=SimpleNamespace(send_message=send_message),
+                              application=SimpleNamespace(create_task=create_task))
+    pid = db.create(1, "one too many", "research")
+    for other in range(config.MAX_CONCURRENT_JOBS):
+        bot.RUNNING[-1 - other] = None
+    try:
+        asyncio.run(bot.start_stage(context, 1, pid, "research", "x"))
+        assert not started and "limit" in sent[-1]
+        assert db.get(pid)["status"] is None  # a refused job must not be marked running
+        asyncio.run(bot.start_stage(context, 1, pid, "report", "x"))
+        assert started
+    finally:
+        bot.RUNNING.clear()
+
+
 def test_restart_flags_running_projects():
     pid = db.create(1, "cut off", "build")
     db.update(pid, status="running")

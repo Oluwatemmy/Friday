@@ -257,6 +257,13 @@ async def start_stage(context, chat_id: int, project_id: int, mode: str, prompt:
     if project_id in RUNNING:
         await context.bot.send_message(chat_id, "This project is already working. Send /stop first.")
         return
+    if mode != "report" and len(RUNNING) >= config.MAX_CONCURRENT_JOBS:  # a report is short, let it through
+        await context.bot.send_message(
+            chat_id,
+            f"{len(RUNNING)} projects are already working, which is the limit. "
+            "Wait for one to finish, or open one from /projects and send /stop, then try again.",
+        )
+        return
     if mode == "build" and (problem := gh_problem()):
         await context.bot.send_message(chat_id, problem)
         return
