@@ -126,7 +126,7 @@ def sandbox_settings() -> dict | None:
         "filesystem": {
             "allowWrite": [str(home / ".cache"), str(home / ".npm")],
             "denyRead": [
-                str(config.ROOT / ".env"),
+                str(config.DATA_DIR / ".env"),
                 str(config.DB_PATH),
                 str(config.LOG_PATH),
                 str(home / ".claude" / ".credentials.json"),

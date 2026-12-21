@@ -2,11 +2,15 @@ import os
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).parent  # the code
+# Where .env, the database, the log and the workspace live. It is the code folder unless
+# FRIDAY_DATA says otherwise, which a server uses to keep its data across deploys. It has to
+# come from the real environment (the service file), because .env itself is found through it.
+DATA_DIR = Path(os.environ.get("FRIDAY_DATA") or ROOT).resolve()
 
 
 def _load_env_file() -> None:
-    env_file = ROOT / ".env"
+    env_file = DATA_DIR / ".env"
     if not env_file.exists():
         return
     for line in env_file.read_text(encoding="utf-8").splitlines():
@@ -28,9 +32,9 @@ CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL") or None
 MAX_TURNS = int(os.environ.get("MAX_TURNS") or 200)
 JOB_TIMEOUT_MINUTES = int(os.environ.get("JOB_TIMEOUT_MINUTES") or 180)
 MAX_CONCURRENT_JOBS = int(os.environ.get("MAX_CONCURRENT_JOBS") or 2)
-WORKSPACE_DIR = (ROOT / os.environ.get("WORKSPACE_DIR", "workspace")).resolve()
-DB_PATH = ROOT / "friday.db"
-LOG_PATH = ROOT / "friday.log"
+WORKSPACE_DIR = (DATA_DIR / os.environ.get("WORKSPACE_DIR", "workspace")).resolve()
+DB_PATH = DATA_DIR / "friday.db"
+LOG_PATH = DATA_DIR / "friday.log"
 
 # Optional: create repositories under this owner (an organization), not the personal account.
 GITHUB_OWNER = (os.environ.get("GITHUB_OWNER") or "").strip()
