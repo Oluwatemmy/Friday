@@ -281,6 +281,31 @@ def test_extra_sandbox_domains_accept_spaces_and_commas():
     assert out.strip() == "True ['crates.io', 'proxy.golang.org', 'ghcr.io']", out
 
 
+def test_a_build_without_a_pull_request_is_not_built():
+    pr = "https://github.com/me/app/pull/1"
+    assert bot.outcome_of("build", False, pr) == "done"
+    assert bot.outcome_of("build", False, None) == bot.NO_PR  # ended politely but created nothing
+    assert bot.outcome_of("build", False, "") == bot.NO_PR
+    assert bot.outcome_of("build", True, pr) == "failed"
+    assert bot.outcome_of("plan", False, None) == "done"  # only a build needs a pull request
+    assert bot.outcome_of("research", False, None) == "done"
+    assert set(bot.CONTINUE) == {"failed", bot.NO_PR}  # every unfinished outcome has its message
+    pid = db.create(1, "nothing made", "build")
+    db.update(pid, status=bot.NO_PR)
+    assert bot.status_of(db.get(pid)) == "build made no pull request"
+    assert not bot.can_fix(db.get(pid))
+
+
+def test_titles_are_cut_at_a_word_not_mid_word():
+    long = "small Python command-line tools that developers would actually use every day"
+    title = bot.short_title(long)
+    kept = title[:-3].rstrip()
+    assert len(title) <= 60 and title.endswith("...")
+    assert long.startswith(kept) and long[len(kept)] == " "  # ends on a whole word
+    assert bot.short_title("todoage") == "todoage"
+    assert bot.short_title("x" * 60) == "x" * 60
+
+
 if __name__ == "__main__":
     for name, check in list(globals().items()):
         if name.startswith("test_"):
