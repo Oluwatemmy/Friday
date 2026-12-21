@@ -97,6 +97,8 @@ All settings live in `.env`.
 | `MAX_TURNS` | No | `200` | Most agent turns allowed in one run |
 | `JOB_TIMEOUT_MINUTES` | No | `180` | A job is stopped after this many minutes. Reply to continue it |
 | `MAX_CONCURRENT_JOBS` | No | `2` | How many projects may work at the same time. Progress reports are not counted |
+| `SANDBOX` | No | off | Linux and macOS only. Set to `1` to confine the build stage's shell commands. See [Safety](#safety) |
+| `SANDBOX_EXTRA_DOMAINS` | No | | Extra hosts sandboxed commands may reach, separated by spaces or commas |
 | `WORKSPACE_DIR` | No | `workspace` | Folder where project folders are created |
 
 > **Billing.** Make sure `ANTHROPIC_API_KEY` is not set on your computer. If it is, runs are billed to the API instead of your subscription.
@@ -200,7 +202,9 @@ Project state (title, stage, status, session, folder, pull request links, last u
 - **File tools stay in the project folder.** In every stage, reading, writing and searching files outside the project's own folder is blocked (the one exception: it may read, not write, your installed skill and plugin files), so a web page read during research cannot make the agent open files elsewhere on your computer.
 - **The bot token stays with the bot.** The Telegram token is removed from the environment before any agent starts.
 - **No shell before approval.** Research, planning and progress reports cannot run shell commands. Only the build stage can, and it starts only when you tap **Approve and build**.
-- **Not a sandbox.** During a build the agent runs shell commands on your computer as you. The file tools are confined to the project folder, but shell commands are not: there it is an instruction, not an enforced limit. Run the bot on a machine and account you are comfortable with.
+- **Shell commands are confined only with `SANDBOX=1`.** There are two modes:
+  - **Sandbox on** (Linux and macOS): the build stage's commands can write only inside the project folder and the package caches (`~/.cache`, `~/.npm`). They can reach only GitHub, PyPI, npm, nodejs.org and the hosts in `SANDBOX_EXTRA_DOMAINS`. They cannot read the bot's `.env`, database or log, or the Claude login, and they do not see the Claude token. If the sandbox cannot start, the job fails instead of running unconfined.
+  - **Sandbox off** (the default, and always on Windows): the agent runs shell commands on your computer as you. The file tools are confined to the project folder, but shell commands are not: there it is an instruction, not an enforced limit. Run the bot on a machine and account you are comfortable with.
 - **Private by default.** Repositories are created private.
 - **Review fixes are private only.** The fix job acts on pull request comments with a shell available, so the bot refuses to start it unless GitHub confirms every repository involved is private. On a public repository a stranger's comment would otherwise become instructions to an agent on your computer.
 - **Nothing lands on main unreviewed.** Work goes to a branch with a pull request. Merging is up to you.

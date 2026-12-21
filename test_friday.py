@@ -8,6 +8,7 @@ import config
 
 config.DB_PATH = ":memory:"  # must be set before db is imported, so tests never touch friday.db
 
+import agent
 import bot
 import db
 from agent import escaping_path
@@ -185,6 +186,57 @@ def test_restart_flags_running_projects():
     assert [p["id"] for p in db.mark_interrupted()] == [pid]
     assert bot.status_of(db.get(pid)) == "build interrupted"
     assert db.mark_interrupted() == []
+
+
+def test_sandbox_is_off_by_default_and_fails_closed_when_on():
+    real = config.SANDBOX
+    config.SANDBOX = False
+    try:
+        assert agent.sandbox_settings() is None  # off: nothing is passed, as on Windows today
+        config.SANDBOX = True
+        settings = agent.sandbox_settings()
+    finally:
+        config.SANDBOX = real
+    # Fail closed: no silent fallback to unconfined commands, and no opt-out per command.
+    assert settings["enabled"] is True
+    assert settings["failIfUnavailable"] is True
+    assert settings["allowUnsandboxedCommands"] is False
+    # Strict allowlist: anything not listed is refused.
+    assert settings["network"]["strictAllowlist"] is True
+    assert {"github.com", "pypi.org", "registry.npmjs.org"} <= set(settings["network"]["allowedDomains"])
+    # The bot's own files and the Claude login are unreadable, but not the rest of ~/.claude (skills).
+    denied = settings["filesystem"]["denyRead"]
+    home = Path.home()
+    assert {str(config.ROOT / ".env"), str(config.DB_PATH), str(config.LOG_PATH),
+            str(home / ".claude" / ".credentials.json")} <= set(denied)
+    assert str(home / ".claude") not in denied
+    assert settings["filesystem"]["allowWrite"] == [str(home / ".cache"), str(home / ".npm")]
+    # The Claude token is hidden from commands.
+    assert {"name": "CLAUDE_CODE_OAUTH_TOKEN", "mode": "deny"} in settings["credentials"]["envVars"]
+
+
+def test_sandbox_setting_names_exist_in_the_installed_sdk():
+    from claude_agent_sdk import types
+
+    config_real, config.SANDBOX = config.SANDBOX, True
+    try:
+        settings = agent.sandbox_settings()
+    finally:
+        config.SANDBOX = config_real
+    assert set(settings) <= set(types.SandboxSettings.__annotations__)
+    assert set(settings["network"]) <= set(types.SandboxNetworkConfig.__annotations__)
+    assert set(settings["filesystem"]) <= set(types.SandboxFilesystemConfig.__annotations__)
+    assert set(settings["credentials"]) <= set(types.SandboxCredentialsConfig.__annotations__)
+
+
+def test_extra_sandbox_domains_accept_spaces_and_commas():
+    import subprocess
+    import sys
+
+    code = "import config; print(config.SANDBOX, config.SANDBOX_DOMAINS[-3:])"
+    env = dict(os.environ, SANDBOX="1", SANDBOX_EXTRA_DOMAINS="crates.io, proxy.golang.org  ghcr.io")
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, cwd=config.ROOT).stdout
+    assert out.strip() == "True ['crates.io', 'proxy.golang.org', 'ghcr.io']", out
 
 
 if __name__ == "__main__":

@@ -30,3 +30,11 @@ MAX_CONCURRENT_JOBS = int(os.environ.get("MAX_CONCURRENT_JOBS") or 2)
 WORKSPACE_DIR = (ROOT / os.environ.get("WORKSPACE_DIR", "workspace")).resolve()
 DB_PATH = ROOT / "friday.db"
 LOG_PATH = ROOT / "friday.log"
+
+# Linux and macOS only: confine the build stage's shell commands (see sandbox_settings in agent.py).
+SANDBOX = (os.environ.get("SANDBOX") or "").strip().lower() in ("1", "true", "on", "yes")
+# The only hosts sandboxed commands may reach. Enough for Python and Node projects.
+SANDBOX_DOMAINS = [
+    "github.com", "api.github.com", "codeload.github.com", "*.githubusercontent.com",
+    "pypi.org", "files.pythonhosted.org", "registry.npmjs.org", "nodejs.org",
+] + (os.environ.get("SANDBOX_EXTRA_DOMAINS") or "").replace(",", " ").split()

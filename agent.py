@@ -75,6 +75,35 @@ def _path_guard(cwd: str):
     return guard
 
 
+def sandbox_settings() -> dict | None:
+    """Limits for the build stage's shell commands, or None when SANDBOX is off.
+
+    Commands may write only inside the project folder (the sandbox's default) and the package
+    caches, may reach only config.SANDBOX_DOMAINS, and cannot read the bot's settings, database,
+    log or Claude login. It fails closed: if the sandbox cannot start the job fails, and a
+    command cannot opt out. The rest of ~/.claude stays readable so skills can run their scripts.
+    """
+    if not config.SANDBOX:
+        return None
+    home = Path.home()
+    return {
+        "enabled": True,
+        "failIfUnavailable": True,
+        "allowUnsandboxedCommands": False,
+        "network": {"allowedDomains": list(config.SANDBOX_DOMAINS), "strictAllowlist": True},
+        "filesystem": {
+            "allowWrite": [str(home / ".cache"), str(home / ".npm")],
+            "denyRead": [
+                str(config.ROOT / ".env"),
+                str(config.DB_PATH),
+                str(config.LOG_PATH),
+                str(home / ".claude" / ".credentials.json"),
+            ],
+        },
+        "credentials": {"envVars": [{"name": "CLAUDE_CODE_OAUTH_TOKEN", "mode": "deny"}]},
+    }
+
+
 @dataclass
 class AgentResult:
     text: str
@@ -111,6 +140,7 @@ async def run_agent(
         system_prompt={"type": "preset", "preset": "claude_code", "append": SYSTEM_APPEND},
         skills="all",  # every installed skill and plugin skill, in every stage
         hooks={"PreToolUse": [HookMatcher(matcher=FILE_TOOLS, hooks=[_path_guard(cwd)])]},
+        sandbox=sandbox_settings() if mode == "build" else None,  # only the build stage has a shell
         **MODES[mode],
     )
     last_text = ""
