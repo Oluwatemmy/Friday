@@ -6,6 +6,7 @@ import logging.handlers
 import re
 import shutil
 import subprocess
+import textwrap
 import time
 from pathlib import Path
 
@@ -225,6 +226,22 @@ def project_card(project):
 # --- running a stage ----------------------------------------------------
 
 
+NO_PR = "made no pull request"
+CONTINUE = {
+    "failed": "Reply to continue this project.",
+    NO_PR: "This build ended without opening a pull request, so it is not counted as built. Reply to continue it.",
+}
+
+
+def outcome_of(mode: str, is_error: bool, prs: str | None) -> str:
+    """How a finished run is recorded. A build that left the project without any pull request did not build it."""
+    if is_error:
+        return "failed"
+    if mode == "build" and not prs:
+        return NO_PR
+    return "done"
+
+
 async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, prompt: str) -> None:
     bot = app.bot
     project = db.get(project_id)
@@ -292,9 +309,10 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
         known = (project["prs"] or "").split("\n")
         fields["prs"] = "\n".join(sorted(set(prs) | {p for p in known if p}))
     db.update(project_id, **fields)
-    if result.is_error:
-        await finish("failed")
-        await send_long(bot, chat_id, result.text + "\n\nReply to continue this project.")
+    outcome = outcome_of(mode, result.is_error, db.get(project_id)["prs"])
+    if outcome != "done":
+        await finish(outcome)
+        await send_long(bot, chat_id, result.text + "\n\n" + CONTINUE[outcome])
         return
     await finish("done")
     await AFTER[mode](bot, chat_id, db.get(project_id), result)
@@ -325,8 +343,13 @@ async def start_stage(context, chat_id: int, project_id: int, mode: str, prompt:
     return True
 
 
+def short_title(text: str) -> str:
+    """At most 60 characters, cut at a word with an ellipsis so it never looks chopped off."""
+    return textwrap.shorten(text, width=60, placeholder="...") if len(text) > 60 else text
+
+
 def new_project(chat_id: int, title: str, stage: str) -> int:
-    project_id = db.create(chat_id, title[:60], stage)
+    project_id = db.create(chat_id, short_title(title), stage)
     db.update(project_id, workdir=str(workdir_for(project_id, title)))
     return project_id
 
@@ -438,7 +461,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             if path.exists():
                 await context.bot.send_document(chat_id, path)
                 sent = True
-        await context.bot.send_message(chat_id, f"Project folder on your computer:\n{project['workdir']}"
+        await context.bot.send_message(chat_id, f"Project folder on the machine running Friday:\n{project['workdir']}"
                                        + ("" if sent else "\nNo research or plan file yet."))
     elif action == "remove":
         confirm = InlineKeyboardMarkup(
@@ -470,7 +493,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             return
         prompt = prompts.PLAN.format(idea=f"{idea['name']}: {idea['pitch']}")
         if project["stage"] == "research":  # the first pick turns the research project into this idea
-            db.update(project["id"], title=idea["name"][:60])
+            db.update(project["id"], title=short_title(idea["name"]))
             await start_stage(context, chat_id, project["id"], "plan", prompt)
             return
         # The research project has moved on with another idea: plan this one as its own

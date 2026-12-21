@@ -145,6 +145,39 @@ On a shared server, turn the sandbox on:
 2. In `.env`, set `SANDBOX=1` and a fine-grained `GH_TOKEN`. Set `GITHUB_OWNER` if repositories should go to an organization.
 3. Run `gh auth setup-git` once as the `friday` user, so `git push` can use the token.
 
+#### Ubuntu 24.04 and later: let the sandbox start
+
+On these versions the first build can fail with:
+
+```
+apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied
+```
+
+Ubuntu loads an AppArmor profile, `bwrap-userns-restrict`, that strips privileges from anything bubblewrap starts, and the sandbox needs a nested user namespace inside bubblewrap. To fix it, switch that profile off and let bubblewrap create user namespaces. Run as root:
+
+```bash
+mkdir -p /etc/apparmor.d/disable
+ln -s /etc/apparmor.d/bwrap-userns-restrict /etc/apparmor.d/disable/
+apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+cat > /etc/apparmor.d/bwrap <<'EOF'
+abi <abi/4.0>,
+include <tunables/global>
+profile bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+  include if exists <local/bwrap>
+}
+EOF
+apparmor_parser -r /etc/apparmor.d/bwrap
+```
+
+This loosens the rule for every program on the server that uses bubblewrap, not only Friday. Check that it worked; the command prints `nested-ok`:
+
+```bash
+su - friday -c "bwrap --ro-bind / / --unshare-user --dev /dev --proc /proc unshare -Ur true && echo nested-ok"
+```
+
+Run the check again after a reboot or a kernel upgrade. Because the sandbox fails closed, a build on a server where this has stopped working fails instead of running unconfined.
+
 Two things behave differently inside the sandbox:
 
 - **Only Python and Node package hosts are allowed by default.** A project in another language needs its package hosts added to `SANDBOX_EXTRA_DOMAINS`, for example `crates.io static.crates.io` for Rust or `proxy.golang.org sum.golang.org` for Go.
@@ -181,7 +214,7 @@ Two things behave differently inside the sandbox:
 - **Stop**: shown while a job is running
 - **Progress report**: what is finished, what is left and the recommended next step
 - **Fix reviews and failing checks**: shown once the project has pull requests. The agent reads the review comments and check results, fixes them on the pull request's branch and pushes. It never merges, and it only runs on private repositories
-- **Files**: sends `research.md` and `PLAN.md` and shows the project folder path
+- **Files**: sends `research.md` and `PLAN.md` and shows the project folder path on the machine running Friday
 - **Remove**: takes the project off the list. Its files and GitHub repositories stay
 
 ## How it works
@@ -250,5 +283,7 @@ Project state (title, stage, status, session, folder, pull request links, last u
 | `Conflict: terminated by other getUpdates request` in the log | Two copies of the bot are running. Close the extra one |
 | `Not started. These repositories are not private` | The fix button only works on private repositories. Make the repository private, or reply to the project with what to fix |
 | `This project is already working` | Wait for it to finish, or send `/stop` first |
+| Status `build made no pull request` | The build ended without opening a pull request, so it is not counted as built. Reply to the project to continue it |
+| `apply-seccomp: ... Permission denied` in a build on Ubuntu | See [Ubuntu 24.04 and later](#ubuntu-2404-and-later-let-the-sandbox-start) |
 | No idea buttons after research | The agent did not write a usable `ideas.json`. Reply asking it to write the file again |
 | Runs are charged to the API | Remove `ANTHROPIC_API_KEY` from your environment |
