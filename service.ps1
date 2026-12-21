@@ -1,4 +1,4 @@
-# Runs Buildbot in the background on Windows, without a window.
+# Runs Friday in the background on Windows, without a window.
 #
 #   .\service.ps1 install   start now, at every logon, and again within 5 minutes if it ever dies
 #   .\service.ps1 remove    stop it and take it out of Task Scheduler
@@ -8,10 +8,10 @@
 # bot needs your GitHub login, your Claude login and your skills. No admin rights needed.
 param([ValidateSet("install", "remove", "status")][string]$Action = "status")
 
-$name = "Buildbot"
+$name = "Friday"
 $root = $PSScriptRoot
 $python = Join-Path $root ".venv\Scripts\python.exe"
-$log = Join-Path $root "buildbot.log"
+$log = Join-Path $root "friday.log"
 
 function Get-BotProcess {
     Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" |
@@ -41,13 +41,13 @@ switch ($Action) {
         Register-ScheduledTask -TaskName $name -Action $run -Trigger $triggers -Settings $settings -Force | Out-Null
         Start-ScheduledTask -TaskName $name
         Start-Sleep -Seconds 5
-        if (Get-BotProcess) { "Buildbot is running in the background. Log: $log" }
-        else { "Buildbot did not stay running. Check $log, or run 'python bot.py' to see the error." }
+        if (Get-BotProcess) { "Friday is running in the background. Log: $log" }
+        else { "Friday did not stay running. Check $log, or run 'python bot.py' to see the error." }
     }
     "remove" {
         Stop-Bot
         Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
-        "Buildbot is stopped and removed from Task Scheduler."
+        "Friday is stopped and removed from Task Scheduler."
     }
     "status" {
         $task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue

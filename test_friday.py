@@ -1,4 +1,4 @@
-"""Checks for the logic that guards the bot. Run: python test_buildbot.py"""
+"""Checks for the logic that guards the bot. Run: python test_friday.py"""
 import os
 import tempfile
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 os.environ["TELEGRAM_BOT_TOKEN"] = "test-token"
 import config
 
-config.DB_PATH = ":memory:"  # must be set before db is imported, so tests never touch buildbot.db
+config.DB_PATH = ":memory:"  # must be set before db is imported, so tests never touch friday.db
 
 import bot
 import db
@@ -99,16 +99,87 @@ def test_job_limit_refuses_extra_jobs_but_not_reports():
     for other in range(config.MAX_CONCURRENT_JOBS):
         bot.RUNNING[-1 - other] = None
     try:
-        asyncio.run(bot.start_stage(context, 1, pid, "research", "x"))
+        assert asyncio.run(bot.start_stage(context, 1, pid, "research", "x")) is False
         assert not started and "limit" in sent[-1]
         assert db.get(pid)["status"] is None  # a refused job must not be marked running
-        asyncio.run(bot.start_stage(context, 1, pid, "report", "x"))
+        assert asyncio.run(bot.start_stage(context, 1, pid, "report", "x")) is True
         assert started
+        fresh = bot.new_project(1, "never started", "plan")  # a refused new project is dropped
+        folder = Path(db.get(fresh)["workdir"])
+        asyncio.run(bot.start_new(context, 1, fresh, "plan", "x"))
+        assert db.get(fresh) is None and not folder.exists()
     finally:
         bot.RUNNING.clear()
 
 
+def test_fix_refuses_repositories_that_are_not_private():
+    seen = {"me/private-app": "PRIVATE", "me/open-app": "PUBLIC"}
+    real, bot.repo_visibility = bot.repo_visibility, lambda repo: seen.get(repo, "")  # "" = could not check
+    try:
+        assert bot.not_private("https://github.com/me/private-app/pull/1") == []
+        prs = "https://github.com/me/private-app/pull/1\nhttps://github.com/me/open-app/pull/7\nhttps://github.com/me/gone/pull/2"
+        assert bot.not_private(prs) == ["me/gone", "me/open-app"]
+        # a link whose owner looks like an option is never saved as a pull request at all
+        assert not bot.PR_URL.search("https://github.com/--web/app/pull/1")
+        assert bot.PR_URL.search("see https://github.com/me/my-app.js/pull/12.").group(0).endswith("/pull/12")
+    finally:
+        bot.repo_visibility = real
+
+
+def test_second_idea_from_the_same_research_becomes_its_own_project():
+    import asyncio
+    import json
+    import shutil
+    from types import SimpleNamespace
+
+    sent, started = [], []
+
+    async def send_message(chat_id, text, **kwargs):
+        sent.append(text)
+
+    async def answer():
+        pass
+
+    def create_task(coro):
+        coro.close()
+        started.append(1)
+
+    context = SimpleNamespace(bot=SimpleNamespace(send_message=send_message),
+                              application=SimpleNamespace(create_task=create_task))
+    config.ALLOWED_USER_ID = 7
+
+    def tap(data):
+        update = SimpleNamespace(callback_query=SimpleNamespace(data=data, answer=answer),
+                                 effective_user=SimpleNamespace(id=7), effective_chat=SimpleNamespace(id=1))
+        asyncio.run(bot.on_button(update, context))
+
+    first = bot.new_project(1, "invoicing tools", "research")
+    folder = Path(db.get(first)["workdir"])
+    made = [folder]
+    try:
+        (folder / "research.md").write_text("findings", encoding="utf-8")
+        (folder / "ideas.json").write_text(json.dumps(
+            [{"name": "Alpha", "pitch": "a"}, {"name": "Beta", "pitch": "b"}]), encoding="utf-8")
+        tap(f"pick:{first}:0")  # first pick: the research project becomes Alpha
+        assert db.get(first)["title"] == "Alpha" and db.get(first)["stage"] == "plan"
+        bot.RUNNING.clear()
+        before = {p["id"] for p in db.list_for(1)}
+        tap(f"pick:{first}:1")  # second pick: Beta gets its own project and a copy of the research
+        (new_id,) = {p["id"] for p in db.list_for(1)} - before
+        beta = db.get(new_id)
+        made.append(Path(beta["workdir"]))
+        assert beta["title"] == "Beta" and beta["stage"] == "plan" and beta["workdir"] != str(folder)
+        assert (Path(beta["workdir"]) / "research.md").read_text(encoding="utf-8") == "findings"
+        assert db.get(first)["title"] == "Alpha"  # the first project is untouched
+        assert db.get_active(1)["id"] == new_id and len(started) == 2
+    finally:
+        bot.RUNNING.clear()
+        for path in made:
+            shutil.rmtree(path, ignore_errors=True)
+
+
 def test_restart_flags_running_projects():
+    db.mark_interrupted()  # clear anything earlier checks left marked as running
     pid = db.create(1, "cut off", "build")
     db.update(pid, status="running")
     assert [p["id"] for p in db.mark_interrupted()] == [pid]

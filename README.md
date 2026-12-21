@@ -1,4 +1,4 @@
-# Buildbot
+# Friday
 
 **A personal Telegram bot that turns a topic into a pull request.**
 
@@ -127,7 +127,7 @@ This starts the bot now and at every logon, and starts it again within 5 minutes
 | `.\service.ps1 status` | Show whether it is running and the last log lines |
 | `.\service.ps1 remove` | Stop it and remove the task |
 
-After changing the code or `.env`, run `install` again to restart it. Everything the bot logs goes to `buildbot.log`.
+After changing the code or `.env`, run `install` again to restart it. Everything the bot logs goes to `friday.log`.
 
 If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass -File service.ps1 install`.
 
@@ -138,14 +138,14 @@ If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass
 | `/research <topic>` | Researches the topic and sends project ideas as buttons |
 | `/plan <idea>` | Skips research and plans your own idea |
 | `/projects` | Opens the menu of your saved projects |
-| `/stop` | Stops the job running for the active project |
+| `/stop` | Stops the running job. If several are running, it asks which one |
 | `/help` | Shows the command list |
 | any other message | Follow-up to the active project, in its current stage |
 
 ### A typical session
 
 1. Send `/research tools for freelance invoicing`.
-2. Read the summary, open `research.md` if you want the detail, and tap the idea you like.
+2. Read the summary, open `research.md` if you want the detail, and tap the idea you like. You can come back and tap another idea later: it is planned as its own project from the same research.
 3. Read the plan. Reply with changes ("make the backend FastAPI") as many times as you need.
 4. Tap **Approve and build**.
 5. Receive the pull request links and review them on GitHub.
@@ -159,24 +159,25 @@ If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass
 - its status, start time and last activity
 - what it is doing right now, if a job is running
 - its pull request links and the last update
+- **Stop**: shown while a job is running
 - **Progress report**: what is finished, what is left and the recommended next step
-- **Fix reviews and failing checks**: shown once the project has pull requests. The agent reads the review comments and check results, fixes them on the pull request's branch and pushes. It never merges
+- **Fix reviews and failing checks**: shown once the project has pull requests. The agent reads the review comments and check results, fixes them on the pull request's branch and pushes. It never merges, and it only runs on private repositories
 - **Files**: sends `research.md` and `PLAN.md` and shows the project folder path
 - **Remove**: takes the project off the list. Its files and GitHub repositories stay
 
 ## How it works
 
 ```
-buildbot/
+friday/
 ├── bot.py            Telegram handlers, the project menu, running and reporting stages
 ├── agent.py          Wrapper around the Claude Agent SDK: one run, with progress
 ├── prompts.py        The instructions for each stage
 ├── db.py             Project state in SQLite
 ├── config.py         Settings loaded from .env
-├── test_buildbot.py  Checks for the guards: python test_buildbot.py
+├── test_friday.py  Checks for the guards: python test_friday.py
 ├── service.ps1       Runs the bot in the background on Windows
-├── buildbot.log      Created on first run
-├── buildbot.db       Created on first run
+├── friday.log      Created on first run
+├── friday.db       Created on first run
 └── workspace/        One folder per project
 ```
 
@@ -191,7 +192,7 @@ Every project moves through stages. Each stage is one agent run inside the proje
 
 In the build stage, for each repository in the plan the agent creates a private GitHub repository with only a README on `main`, does all the work on the branch `build/initial`, runs the code and tests, and opens a pull request into `main`.
 
-Project state (title, stage, status, session, folder, pull request links, last update) is stored in `buildbot.db`, so your projects are still there after a restart.
+Project state (title, stage, status, session, folder, pull request links, last update) is stored in `friday.db`, so your projects are still there after a restart.
 
 ## Safety
 
@@ -201,6 +202,7 @@ Project state (title, stage, status, session, folder, pull request links, last u
 - **No shell before approval.** Research, planning and progress reports cannot run shell commands. Only the build stage can, and it starts only when you tap **Approve and build**.
 - **Not a sandbox.** During a build the agent runs shell commands on your computer as you. The file tools are confined to the project folder, but shell commands are not: there it is an instruction, not an enforced limit. Run the bot on a machine and account you are comfortable with.
 - **Private by default.** Repositories are created private.
+- **Review fixes are private only.** The fix job acts on pull request comments with a shell available, so the bot refuses to start it unless GitHub confirms every repository involved is private. On a public repository a stranger's comment would otherwise become instructions to an agent on your computer.
 - **Nothing lands on main unreviewed.** Work goes to a branch with a pull request. Merging is up to you.
 - **Secrets stay local.** `.env`, the database and the workspace are excluded from Git.
 
@@ -223,6 +225,7 @@ Project state (title, stage, status, session, folder, pull request links, last u
 | `This project never got started` | Its first run ended before a session existed. Start again with `/research` or `/plan` |
 | `... projects are already working, which is the limit` | Wait for one to finish, stop one, or raise `MAX_CONCURRENT_JOBS` |
 | `Conflict: terminated by other getUpdates request` in the log | Two copies of the bot are running. Close the extra one |
+| `Not started. These repositories are not private` | The fix button only works on private repositories. Make the repository private, or reply to the project with what to fix |
 | `This project is already working` | Wait for it to finish, or send `/stop` first |
 | No idea buttons after research | The agent did not write a usable `ideas.json`. Reply asking it to write the file again |
 | Runs are charged to the API | Remove `ANTHROPIC_API_KEY` from your environment |
