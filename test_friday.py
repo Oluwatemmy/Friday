@@ -188,6 +188,48 @@ def test_restart_flags_running_projects():
     assert db.mark_interrupted() == []
 
 
+def test_no_claude_attribution_is_enforced_in_every_stage():
+    import json
+    import prompts
+
+    for mode in agent.MODES:
+        options = agent.agent_options(str(config.ROOT), mode)
+        settings = json.loads(options.settings)
+        assert settings["attribution"] == {"commit": "", "pr": ""}, mode  # empty hides both lines
+        guards = [m for m in options.hooks["PreToolUse"] if m.matcher == "Bash"]
+        assert guards and agent._attribution_guard in guards[0].hooks, mode
+    # The rule is stated in the system prompt and in the build and fix prompts.
+    for text in (prompts.SYSTEM_APPEND, prompts.BUILD, prompts.build("acme"),
+                 prompts.FIX.format(prs="https://github.com/me/app/pull/1")):
+        assert "Co-Authored-By: Claude" in text and "Generated with Claude Code" in text
+
+
+def test_commands_that_add_attribution_are_refused():
+    import asyncio
+
+    refused = [
+        'git commit -m "Add parser\n\nCo-Authored-By: Claude <noreply@anthropic.com>"',
+        "git commit -F - <<'EOF'\nAdd parser\n\nco-authored-by: Claude Fable 5.2 <noreply@anthropic.com>\nEOF",
+        'gh pr create --title "Parser" --body "Adds it.\n\nGenerated with [Claude Code](https://claude.com/claude-code)"',
+        'gh pr edit 1 --body "Generated with Claude Code"',
+        'git tag -a v1 -m "Release. Co-authored-by: Anthropic Claude"',
+    ]
+    allowed = [
+        'git commit -m "Add parser"',
+        'git commit -m "Thanks\n\nCo-Authored-By: Ada Lovelace <ada@example.com>"',  # a human co-author is fine
+        'git log | grep -i "co-authored-by: claude"',  # looking for it is not adding it
+        'gh pr create --title "Parser" --body "Adds the parser."',
+        "pytest -q",
+    ]
+    for command in refused:
+        assert agent.adds_attribution(command), command
+    for command in allowed:
+        assert not agent.adds_attribution(command), command
+    denied = asyncio.run(agent._attribution_guard({"tool_name": "Bash", "tool_input": {"command": refused[0]}}, None, None))
+    assert denied["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert asyncio.run(agent._attribution_guard({"tool_name": "Bash", "tool_input": {"command": allowed[0]}}, None, None)) == {}
+
+
 def test_github_owner_changes_the_build_prompt_only_when_set():
     import prompts
 
