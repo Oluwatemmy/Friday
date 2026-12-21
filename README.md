@@ -32,6 +32,8 @@ flowchart LR
 - **Building.** Creates private GitHub repositories, implements the plan on a branch, runs the code and its tests, and opens a pull request for each repository.
 - **Follow-ups in plain language.** Any message you send continues the active project: "use Postgres instead", "fix the failing test".
 - **Your skills come along.** Every skill and plugin skill installed in your Claude Code is available to the agent in each stage.
+- **Fixes its own pull requests.** One tap sends the agent back to address review comments and failing checks on the pull requests it opened.
+- **Runs in the background.** On Windows it can start at logon with no window and restart itself if it dies.
 - **Several projects at once.** Each project keeps its own folder, stage and Claude session, and you switch between them from a menu.
 - **Live progress.** A status message shows what the agent is doing and for how long, and you can ask for a progress report at any time.
 - **Single user.** Only one Telegram account, the one you configure, can use the bot.
@@ -94,6 +96,7 @@ All settings live in `.env`.
 | `CLAUDE_MODEL` | No | SDK default | Model to use for every stage |
 | `MAX_TURNS` | No | `200` | Most agent turns allowed in one run |
 | `JOB_TIMEOUT_MINUTES` | No | `180` | A job is stopped after this many minutes. Reply to continue it |
+| `MAX_CONCURRENT_JOBS` | No | `2` | How many projects may work at the same time. Progress reports are not counted |
 | `WORKSPACE_DIR` | No | `workspace` | Folder where project folders are created |
 
 > **Billing.** Make sure `ANTHROPIC_API_KEY` is not set on your computer. If it is, runs are billed to the API instead of your subscription.
@@ -107,6 +110,26 @@ python bot.py
 ```
 
 It works for as long as this window stays open. Then open your bot in Telegram.
+
+### Running in the background (Windows)
+
+To keep the bot running without a window, from PowerShell in the project folder:
+
+```
+.\service.ps1 install
+```
+
+This starts the bot now and at every logon, and starts it again within 5 minutes if it ever stops. It runs as a Task Scheduler task under your own account, so it needs no admin rights and keeps your GitHub and Claude logins. Close any `python bot.py` window first: two copies cannot share one Telegram bot.
+
+| Command | What it does |
+|---|---|
+| `.\service.ps1 install` | Start in the background, now and at every logon |
+| `.\service.ps1 status` | Show whether it is running and the last log lines |
+| `.\service.ps1 remove` | Stop it and remove the task |
+
+After changing the code or `.env`, run `install` again to restart it. Everything the bot logs goes to `buildbot.log`.
+
+If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass -File service.ps1 install`.
 
 ### Commands
 
@@ -125,7 +148,9 @@ It works for as long as this window stays open. Then open your bot in Telegram.
 2. Read the summary, open `research.md` if you want the detail, and tap the idea you like.
 3. Read the plan. Reply with changes ("make the backend FastAPI") as many times as you need.
 4. Tap **Approve and build**.
-5. Receive the pull request links, review them on GitHub and merge.
+5. Receive the pull request links and review them on GitHub.
+6. Left review comments, or a check failed? Tap **Fix reviews and failing checks** and the agent pushes fixes to the same branch.
+7. Merge when you are happy.
 
 ### The projects menu
 
@@ -135,6 +160,7 @@ It works for as long as this window stays open. Then open your bot in Telegram.
 - what it is doing right now, if a job is running
 - its pull request links and the last update
 - **Progress report**: what is finished, what is left and the recommended next step
+- **Fix reviews and failing checks**: shown once the project has pull requests. The agent reads the review comments and check results, fixes them on the pull request's branch and pushes. It never merges
 - **Files**: sends `research.md` and `PLAN.md` and shows the project folder path
 - **Remove**: takes the project off the list. Its files and GitHub repositories stay
 
@@ -148,6 +174,8 @@ buildbot/
 ├── db.py             Project state in SQLite
 ├── config.py         Settings loaded from .env
 ├── test_buildbot.py  Checks for the guards: python test_buildbot.py
+├── service.ps1       Runs the bot in the background on Windows
+├── buildbot.log      Created on first run
 ├── buildbot.db       Created on first run
 └── workspace/        One folder per project
 ```
@@ -179,7 +207,8 @@ Project state (title, stage, status, session, folder, pull request links, last u
 ## Limitations
 
 - Jobs do not survive a restart. When the bot starts again it tells you which projects were cut off, and a reply to the project continues it from its saved session.
-- The bot must be running on your computer to respond. There is no hosted mode.
+- The bot must be running on your computer to respond. There is no hosted mode, and the background script is Windows only.
+- Review fixes start when you tap the button. The bot does not watch pull requests for new comments by itself.
 - It is built for one person. There are no accounts, roles or shared projects.
 
 ## Troubleshooting
@@ -192,6 +221,8 @@ Project state (title, stage, status, session, folder, pull request links, last u
 | `The GitHub CLI is not logged in` | Run `gh auth login` |
 | `This plan is not waiting for approval` | The button is from an earlier step. Reply to the project to change or continue it |
 | `This project never got started` | Its first run ended before a session existed. Start again with `/research` or `/plan` |
+| `... projects are already working, which is the limit` | Wait for one to finish, stop one, or raise `MAX_CONCURRENT_JOBS` |
+| `Conflict: terminated by other getUpdates request` in the log | Two copies of the bot are running. Close the extra one |
 | `This project is already working` | Wait for it to finish, or send `/stop` first |
 | No idea buttons after research | The agent did not write a usable `ideas.json`. Reply asking it to write the file again |
 | Runs are charged to the API | Remove `ANTHROPIC_API_KEY` from your environment |

@@ -3,3 +3,4 @@
 __pycache__/
 workspace/
 buildbot.db
+buildbot.log*

@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import logging.handlers
 import re
 import shutil
 import subprocess
@@ -24,7 +25,14 @@ import db
 import prompts
 from agent import AgentResult, run_agent
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    handlers=[  # the file is the only place to look when the bot runs in the background
+        logging.StreamHandler(),
+        logging.handlers.RotatingFileHandler(config.LOG_PATH, maxBytes=1_000_000, backupCount=2, encoding="utf-8"),
+    ],
+)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("buildbot")
 
@@ -70,7 +78,7 @@ def gh_problem() -> str | None:
         return "git is not installed on this computer."
     if not shutil.which("gh"):
         return "The GitHub CLI (gh) is not installed. Install it, then run: gh auth login"
-    if subprocess.run(["gh", "auth", "status"], capture_output=True).returncode != 0:
+    if subprocess.run(["gh", "auth", "status"], capture_output=True, stdin=subprocess.DEVNULL).returncode != 0:
         return "The GitHub CLI is not logged in. Run: gh auth login"
     return None
 
@@ -110,7 +118,12 @@ async def after_plan(bot, chat_id: int, project, result: AgentResult) -> None:
 
 
 async def after_build(bot, chat_id: int, project, result: AgentResult) -> None:
-    await send_long(bot, chat_id, result.text)
+    buttons = None
+    if can_fix(project):
+        buttons = InlineKeyboardMarkup(
+            [[InlineKeyboardButton("Fix reviews and failing checks", callback_data=f"fix:{project['id']}")]]
+        )
+    await send_long(bot, chat_id, result.text, reply_markup=buttons)
 
 
 AFTER = {"research": after_research, "plan": after_plan, "build": after_build, "report": after_build}
@@ -134,6 +147,11 @@ def can_build(project) -> bool:
         and project["status"] in (None, "done")
         and project["id"] not in RUNNING
     )
+
+
+def can_fix(project) -> bool:
+    """A built project with pull requests can be sent back to deal with reviews and checks."""
+    return bool(project["prs"]) and project["stage"] == "build" and project["id"] not in RUNNING
 
 
 def projects_menu(chat_id: int):
@@ -165,6 +183,8 @@ def project_card(project):
     rows = [[InlineKeyboardButton("Progress report", callback_data=f"report:{pid}")]]
     if can_build(project):
         rows.append([InlineKeyboardButton("Approve and build", callback_data=f"build:{pid}")])
+    if can_fix(project):
+        rows.append([InlineKeyboardButton("Fix reviews and failing checks", callback_data=f"fix:{pid}")])
     rows.append(
         [
             InlineKeyboardButton("Files", callback_data=f"files:{pid}"),
@@ -256,6 +276,13 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
 async def start_stage(context, chat_id: int, project_id: int, mode: str, prompt: str) -> None:
     if project_id in RUNNING:
         await context.bot.send_message(chat_id, "This project is already working. Send /stop first.")
+        return
+    if mode != "report" and len(RUNNING) >= config.MAX_CONCURRENT_JOBS:  # a report is short, let it through
+        await context.bot.send_message(
+            chat_id,
+            f"{len(RUNNING)} projects are already working, which is the limit. "
+            "Wait for one to finish, or open one from /projects and send /stop, then try again.",
+        )
         return
     if mode == "build" and (problem := gh_problem()):
         await context.bot.send_message(chat_id, problem)
@@ -406,6 +433,11 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             )
             return
         await start_stage(context, chat_id, project["id"], "build", prompts.BUILD)
+    elif action == "fix":
+        if not can_fix(project):
+            await context.bot.send_message(chat_id, "There is no finished pull request to fix for this project right now.")
+            return
+        await start_stage(context, chat_id, project["id"], "build", prompts.FIX.format(prs=project["prs"]))
 
 
 async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
