@@ -32,6 +32,7 @@ flowchart LR
 - **Building.** Creates private GitHub repositories, implements the plan on a branch, runs the code and its tests, and opens a pull request for each repository.
 - **Follow-ups in plain language.** Any message you send continues the active project: "use Postgres instead", "fix the failing test".
 - **Your skills come along.** Every skill and plugin skill installed in your Claude Code is available to the agent in each stage.
+- **Runs in the background.** On Windows it can start at logon with no window and restart itself if it dies.
 - **Several projects at once.** Each project keeps its own folder, stage and Claude session, and you switch between them from a menu.
 - **Live progress.** A status message shows what the agent is doing and for how long, and you can ask for a progress report at any time.
 - **Single user.** Only one Telegram account, the one you configure, can use the bot.
@@ -109,6 +110,26 @@ python bot.py
 
 It works for as long as this window stays open. Then open your bot in Telegram.
 
+### Running in the background (Windows)
+
+To keep the bot running without a window, from PowerShell in the project folder:
+
+```
+.\service.ps1 install
+```
+
+This starts the bot now and at every logon, and starts it again within 5 minutes if it ever stops. It runs as a Task Scheduler task under your own account, so it needs no admin rights and keeps your GitHub and Claude logins. Close any `python bot.py` window first: two copies cannot share one Telegram bot.
+
+| Command | What it does |
+|---|---|
+| `.\service.ps1 install` | Start in the background, now and at every logon |
+| `.\service.ps1 status` | Show whether it is running and the last log lines |
+| `.\service.ps1 remove` | Stop it and remove the task |
+
+After changing the code or `.env`, run `install` again to restart it. Everything the bot logs goes to `buildbot.log`.
+
+If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass -File service.ps1 install`.
+
 ### Commands
 
 | Command | What it does |
@@ -149,6 +170,8 @@ buildbot/
 ├── db.py             Project state in SQLite
 ├── config.py         Settings loaded from .env
 ├── test_buildbot.py  Checks for the guards: python test_buildbot.py
+├── service.ps1       Runs the bot in the background on Windows
+├── buildbot.log      Created on first run
 ├── buildbot.db       Created on first run
 └── workspace/        One folder per project
 ```
@@ -194,6 +217,7 @@ Project state (title, stage, status, session, folder, pull request links, last u
 | `This plan is not waiting for approval` | The button is from an earlier step. Reply to the project to change or continue it |
 | `This project never got started` | Its first run ended before a session existed. Start again with `/research` or `/plan` |
 | `... projects are already working, which is the limit` | Wait for one to finish, stop one, or raise `MAX_CONCURRENT_JOBS` |
+| `Conflict: terminated by other getUpdates request` in the log | Two copies of the bot are running. Close the extra one |
 | `This project is already working` | Wait for it to finish, or send `/stop` first |
 | No idea buttons after research | The agent did not write a usable `ideas.json`. Reply asking it to write the file again |
 | Runs are charged to the API | Remove `ANTHROPIC_API_KEY` from your environment |

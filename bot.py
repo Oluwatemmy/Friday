@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import logging.handlers
 import re
 import shutil
 import subprocess
@@ -24,7 +25,14 @@ import db
 import prompts
 from agent import AgentResult, run_agent
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    handlers=[  # the file is the only place to look when the bot runs in the background
+        logging.StreamHandler(),
+        logging.handlers.RotatingFileHandler(config.LOG_PATH, maxBytes=1_000_000, backupCount=2, encoding="utf-8"),
+    ],
+)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("buildbot")
 
@@ -70,7 +78,7 @@ def gh_problem() -> str | None:
         return "git is not installed on this computer."
     if not shutil.which("gh"):
         return "The GitHub CLI (gh) is not installed. Install it, then run: gh auth login"
-    if subprocess.run(["gh", "auth", "status"], capture_output=True).returncode != 0:
+    if subprocess.run(["gh", "auth", "status"], capture_output=True, stdin=subprocess.DEVNULL).returncode != 0:
         return "The GitHub CLI is not logged in. Run: gh auth login"
     return None
 
