@@ -83,6 +83,26 @@ def gh_problem() -> str | None:
     return None
 
 
+def repo_visibility(repo: str) -> str:
+    """PRIVATE, PUBLIC or INTERNAL for owner/name; empty when it cannot be read."""
+    done = subprocess.run(
+        ["gh", "repo", "view", "--json", "visibility", "-q", ".visibility", "--", repo],
+        capture_output=True, text=True, stdin=subprocess.DEVNULL,
+    )
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def not_private(prs: str) -> list[str]:
+    """Repositories behind these pull request links that are not confirmed private.
+
+    The Fix job reads pull request comments with a shell available. On a private
+    repository only people the owner invited can comment; anywhere else a stranger's
+    comment would become input to that agent. So anything not confirmed private is refused.
+    """
+    repos = sorted(set(re.findall(r"github\.com/([A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*)/pull/\d+", prs or "")))
+    return [repo for repo in repos if repo_visibility(repo) != "PRIVATE"]
+
+
 # --- what to send back after each stage ---------------------------------
 
 
@@ -436,6 +456,15 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     elif action == "fix":
         if not can_fix(project):
             await context.bot.send_message(chat_id, "There is no finished pull request to fix for this project right now.")
+            return
+        if blocked := await asyncio.to_thread(not_private, project["prs"]):
+            await context.bot.send_message(
+                chat_id,
+                "Not started. These repositories are not private (or could not be checked):\n"
+                + "\n".join(blocked)
+                + "\n\nThis job acts on pull request comments with full access to your computer, so it only "
+                "runs where nobody else can comment. Make them private, or reply here with what to fix.",
+            )
             return
         await start_stage(context, chat_id, project["id"], "build", prompts.FIX.format(prs=project["prs"]))
 

@@ -160,7 +160,7 @@ If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass
 - what it is doing right now, if a job is running
 - its pull request links and the last update
 - **Progress report**: what is finished, what is left and the recommended next step
-- **Fix reviews and failing checks**: shown once the project has pull requests. The agent reads the review comments and check results, fixes them on the pull request's branch and pushes. It never merges
+- **Fix reviews and failing checks**: shown once the project has pull requests. The agent reads the review comments and check results, fixes them on the pull request's branch and pushes. It never merges, and it only runs on private repositories
 - **Files**: sends `research.md` and `PLAN.md` and shows the project folder path
 - **Remove**: takes the project off the list. Its files and GitHub repositories stay
 
@@ -201,6 +201,7 @@ Project state (title, stage, status, session, folder, pull request links, last u
 - **No shell before approval.** Research, planning and progress reports cannot run shell commands. Only the build stage can, and it starts only when you tap **Approve and build**.
 - **Not a sandbox.** During a build the agent runs shell commands on your computer as you. The file tools are confined to the project folder, but shell commands are not: there it is an instruction, not an enforced limit. Run the bot on a machine and account you are comfortable with.
 - **Private by default.** Repositories are created private.
+- **Review fixes are private only.** The fix job acts on pull request comments with a shell available, so the bot refuses to start it unless GitHub confirms every repository involved is private. On a public repository a stranger's comment would otherwise become instructions to an agent on your computer.
 - **Nothing lands on main unreviewed.** Work goes to a branch with a pull request. Merging is up to you.
 - **Secrets stay local.** `.env`, the database and the workspace are excluded from Git.
 
@@ -223,6 +224,7 @@ Project state (title, stage, status, session, folder, pull request links, last u
 | `This project never got started` | Its first run ended before a session existed. Start again with `/research` or `/plan` |
 | `... projects are already working, which is the limit` | Wait for one to finish, stop one, or raise `MAX_CONCURRENT_JOBS` |
 | `Conflict: terminated by other getUpdates request` in the log | Two copies of the bot are running. Close the extra one |
+| `Not started. These repositories are not private` | The fix button only works on private repositories. Make the repository private, or reply to the project with what to fix |
 | `This project is already working` | Wait for it to finish, or send `/stop` first |
 | No idea buttons after research | The agent did not write a usable `ideas.json`. Reply asking it to write the file again |
 | Runs are charged to the API | Remove `ANTHROPIC_API_KEY` from your environment |

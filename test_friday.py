@@ -108,6 +108,17 @@ def test_job_limit_refuses_extra_jobs_but_not_reports():
         bot.RUNNING.clear()
 
 
+def test_fix_refuses_repositories_that_are_not_private():
+    seen = {"me/private-app": "PRIVATE", "me/open-app": "PUBLIC"}
+    real, bot.repo_visibility = bot.repo_visibility, lambda repo: seen.get(repo, "")  # "" = could not check
+    try:
+        assert bot.not_private("https://github.com/me/private-app/pull/1") == []
+        prs = "https://github.com/me/private-app/pull/1\nhttps://github.com/me/open-app/pull/7\nhttps://github.com/me/gone/pull/2"
+        assert bot.not_private(prs) == ["me/gone", "me/open-app"]
+    finally:
+        bot.repo_visibility = real
+
+
 def test_restart_flags_running_projects():
     pid = db.create(1, "cut off", "build")
     db.update(pid, status="running")
