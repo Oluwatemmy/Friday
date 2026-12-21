@@ -119,6 +119,9 @@ def test_fix_refuses_repositories_that_are_not_private():
         assert bot.not_private("https://github.com/me/private-app/pull/1") == []
         prs = "https://github.com/me/private-app/pull/1\nhttps://github.com/me/open-app/pull/7\nhttps://github.com/me/gone/pull/2"
         assert bot.not_private(prs) == ["me/gone", "me/open-app"]
+        # a link whose owner looks like an option is never saved as a pull request at all
+        assert not bot.PR_URL.search("https://github.com/--web/app/pull/1")
+        assert bot.PR_URL.search("see https://github.com/me/my-app.js/pull/12.").group(0).endswith("/pull/12")
     finally:
         bot.repo_visibility = real
 

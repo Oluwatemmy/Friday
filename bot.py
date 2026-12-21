@@ -38,6 +38,10 @@ log = logging.getLogger("friday")
 
 RUNNING: dict[int, asyncio.Task] = {}  # project id -> running job
 
+# A pull request link. Owner and name must start with a letter or digit, as on GitHub, so
+# neither can ever be read as a command-line option. Group 1 is owner/name.
+PR_URL = re.compile(r"https://github\.com/([A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*)/pull/\d+")
+
 COMMANDS = [
     BotCommand("projects", "Open your saved projects"),
     BotCommand("research", "Research a topic and suggest projects"),
@@ -99,7 +103,7 @@ def not_private(prs: str) -> list[str]:
     repository only people the owner invited can comment; anywhere else a stranger's
     comment would become input to that agent. So anything not confirmed private is refused.
     """
-    repos = sorted(set(re.findall(r"github\.com/([A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*)/pull/\d+", prs or "")))
+    repos = sorted(set(PR_URL.findall(prs or "")))
     return [repo for repo in repos if repo_visibility(repo) != "PRIVATE"]
 
 
@@ -282,7 +286,7 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
         RUNNING.pop(project_id, None)
 
     fields = {"session_id": result.session_id, "last_summary": result.text}
-    prs = sorted(set(re.findall(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+", result.text)))
+    prs = sorted({match.group(0) for match in PR_URL.finditer(result.text)})
     if prs:
         known = (project["prs"] or "").split("\n")
         fields["prs"] = "\n".join(sorted(set(prs) | {p for p in known if p}))
