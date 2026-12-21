@@ -42,7 +42,7 @@ COMMANDS = [
     BotCommand("projects", "Open your saved projects"),
     BotCommand("research", "Research a topic and suggest projects"),
     BotCommand("plan", "Plan your own idea"),
-    BotCommand("stop", "Stop the running job"),
+    BotCommand("stop", "Stop a running job"),
     BotCommand("help", "Show help"),
 ]
 
@@ -52,7 +52,7 @@ HELP = (
     "/projects - open your saved projects\n"
     "/research <topic> - research a topic and suggest projects\n"
     "/plan <idea> - skip research and plan your own idea\n"
-    "/stop - stop the running job\n\n"
+    "/stop - stop a running job\n\n"
     "Any other message goes to the active project as a follow-up, "
     "for example \"make the backend FastAPI instead\"."
 )
@@ -201,6 +201,8 @@ def project_card(project):
         lines.append("\nLast update:\n" + project["last_summary"][:1500])
     lines.append("\nThis is now the active project: any message you send goes to it.")
     rows = [[InlineKeyboardButton("Progress report", callback_data=f"report:{pid}")]]
+    if pid in RUNNING:
+        rows.append([InlineKeyboardButton("Stop", callback_data=f"stop:{pid}")])
     if can_build(project):
         rows.append([InlineKeyboardButton("Approve and build", callback_data=f"build:{pid}")])
     if can_fix(project):
@@ -302,7 +304,7 @@ async def start_stage(context, chat_id: int, project_id: int, mode: str, prompt:
         await context.bot.send_message(
             chat_id,
             f"{len(RUNNING)} projects are already working, which is the limit. "
-            "Wait for one to finish, or open one from /projects and send /stop, then try again.",
+            "Wait for one to finish, or send /stop to stop one, then try again.",
         )
         return False
     if mode == "build" and (problem := gh_problem()):
@@ -364,12 +366,16 @@ async def cmd_projects(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 
 async def cmd_stop(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    project = db.get_active(update.effective_chat.id)
-    task = RUNNING.get(project["id"]) if project else None
-    if not task:
-        await update.message.reply_text("Nothing is running for the active project.")
-        return
-    task.cancel()
+    """Stop the one running job, or ask which when several are running."""
+    chat_id = update.effective_chat.id
+    running = [p for p in map(db.get, list(RUNNING)) if p and p["chat_id"] == chat_id]
+    if not running:
+        await update.message.reply_text("Nothing is running.")
+    elif len(running) == 1:
+        RUNNING[running[0]["id"]].cancel()
+    else:
+        rows = [[InlineKeyboardButton(f"Stop {p['title']}"[:60], callback_data=f"stop:{p['id']}")] for p in running]
+        await update.message.reply_text("Which one?", reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -404,7 +410,12 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await query.edit_message_text("That project no longer exists. Send /projects.")
         return
     db.set_active(chat_id, project["id"])
-    if action == "open":
+    if action == "stop":
+        if project["id"] in RUNNING:
+            RUNNING[project["id"]].cancel()
+        else:
+            await context.bot.send_message(chat_id, f"\"{project['title']}\" is not running.")
+    elif action == "open":
         text, buttons = project_card(project)
         await query.edit_message_text(text, reply_markup=buttons)
     elif action == "report":

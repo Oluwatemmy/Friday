@@ -138,7 +138,7 @@ If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass
 | `/research <topic>` | Researches the topic and sends project ideas as buttons |
 | `/plan <idea>` | Skips research and plans your own idea |
 | `/projects` | Opens the menu of your saved projects |
-| `/stop` | Stops the job running for the active project |
+| `/stop` | Stops the running job. If several are running, it asks which one |
 | `/help` | Shows the command list |
 | any other message | Follow-up to the active project, in its current stage |
 
@@ -159,6 +159,7 @@ If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass
 - its status, start time and last activity
 - what it is doing right now, if a job is running
 - its pull request links and the last update
+- **Stop**: shown while a job is running
 - **Progress report**: what is finished, what is left and the recommended next step
 - **Fix reviews and failing checks**: shown once the project has pull requests. The agent reads the review comments and check results, fixes them on the pull request's branch and pushes. It never merges, and it only runs on private repositories
 - **Files**: sends `research.md` and `PLAN.md` and shows the project folder path
