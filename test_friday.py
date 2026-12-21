@@ -204,6 +204,14 @@ def test_no_claude_attribution_is_enforced_in_every_stage():
         assert "Co-Authored-By: Claude" in text and "Generated with Claude Code" in text
 
 
+def test_prompts_forbid_force_pushing_unless_asked():
+    import prompts
+
+    for text in (prompts.SYSTEM_APPEND, prompts.BUILD, prompts.build("acme"),
+                 prompts.FIX.format(prs="https://github.com/me/app/pull/1")):
+        assert "Never force-push" in text and "explicitly asks" in text and "add a new commit" in text
+
+
 def test_commands_that_add_attribution_are_refused():
     import asyncio
 

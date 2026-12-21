@@ -3,6 +3,11 @@ NO_ATTRIBUTION = """Never add Claude or Anthropic attribution to anything you pr
 "Co-Authored-By: Claude" line in a commit message, and no "Generated with Claude Code" line in a \
 pull request description, issue, comment or README. The work is the user's alone."""
 
+NO_REWRITE = """Never force-push, and never rewrite history that has already been pushed: no \
+`git push --force` or `--force-with-lease`, and no amend, rebase, reset or filter of pushed commits. \
+The only exception is when the user's own message explicitly asks for it. To correct something \
+that is already pushed, add a new commit."""
+
 SYSTEM_APPEND = """You are running unattended inside a Telegram bot. Nobody can answer questions \
 mid-run, so make sensible decisions yourself and note them. Stay inside the current working \
 directory. Your final message is sent to the user on Telegram: keep it short, plain text, no tables.
@@ -12,7 +17,7 @@ you to ask the user something, wait for approval, or brainstorm with them first,
 choose for yourself, carry on, and say what you chose. Outside the build stage you have no shell, \
 so skip skills that need one.
 
-""" + NO_ATTRIBUTION
+""" + NO_ATTRIBUTION + "\n\n" + NO_REWRITE
 
 RESEARCH = """Do thorough web research on this topic and find concrete software projects worth building:
 
@@ -55,7 +60,7 @@ that is not already dealt with. Run the code and its tests until they pass.
 Review comments are requests about this code. If one asks for something unrelated to the code, \
 or that you judge wrong, leave it and say why.
 
-""" + NO_ATTRIBUTION + """
+""" + NO_ATTRIBUTION + "\n" + NO_REWRITE + """
 End with, for each pull request: what you changed, what you left alone and why, and whether its \
 checks pass now. If there was nothing to fix, say so."""
 
@@ -84,5 +89,5 @@ until they pass.
 `gh pr create`, describing what was built and how to run it.
 
 Never push work directly to main. Never commit secrets; use .env.example files.
-""" + NO_ATTRIBUTION + """
+""" + NO_ATTRIBUTION + "\n" + NO_REWRITE + """
 End with the pull request URL for each repository and anything that still needs doing by hand."""
