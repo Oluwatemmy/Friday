@@ -213,6 +213,23 @@ def test_github_owner_must_be_a_plain_name():
     assert load("--web").returncode != 0
 
 
+def test_systemd_unit_keeps_the_bot_alive_and_private_networks_closed():
+    import configparser
+
+    unit = configparser.ConfigParser(strict=False, interpolation=None)
+    unit.optionxform = str
+    unit.read(config.ROOT / "deploy" / "friday.service", encoding="utf-8")
+    service = unit["Service"]
+    assert service["User"] == "friday" and service["Restart"] == "always"
+    assert service["ExecStart"] == "/home/friday/friday/.venv/bin/python bot.py"
+    assert (service["MemoryHigh"], service["MemoryMax"], service["CPUQuota"]) == ("1200M", "1600M", "150%")
+    assert service["OOMPolicy"] == "continue"  # a build killed for memory must not stop the bot
+    denied = service["IPAddressDeny"].split()
+    assert denied == ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10"]
+    assert not any(net.startswith(("127.", "::1")) for net in denied)  # loopback: DNS and the sandbox proxy
+    assert "network-online.target" in unit["Unit"]["After"]
+
+
 def test_sandbox_is_off_by_default_and_fails_closed_when_on():
     real = config.SANDBOX
     config.SANDBOX = False

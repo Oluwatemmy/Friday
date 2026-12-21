@@ -33,7 +33,7 @@ flowchart LR
 - **Follow-ups in plain language.** Any message you send continues the active project: "use Postgres instead", "fix the failing test".
 - **Your skills come along.** Every skill and plugin skill installed in your Claude Code is available to the agent in each stage.
 - **Fixes its own pull requests.** One tap sends the agent back to address review comments and failing checks on the pull requests it opened.
-- **Runs in the background.** On Windows it can start at logon with no window and restart itself if it dies.
+- **Runs in the background.** On Windows it can start at logon with no window and restart itself if it dies. On a Linux server it runs under systemd, with an optional sandbox for build commands.
 - **Several projects at once.** Each project keeps its own folder, stage and Claude session, and you switch between them from a menu.
 - **Live progress.** A status message shows what the agent is doing and for how long, and you can ask for a progress report at any time.
 - **Single user.** Only one Telegram account, the one you configure, can use the bot.
@@ -135,6 +135,21 @@ After changing the code or `.env`, run `install` again to restart it. Everything
 
 If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass -File service.ps1 install`.
 
+### Running on a Linux server
+
+`deploy/friday.service` is a systemd unit that runs the bot as its own `friday` user. It starts after the network is up, restarts on failure, caps memory and CPU so builds cannot starve other projects on the server, and blocks connections to private network addresses. The setup and day-to-day commands are in the comments at the top of that file.
+
+On a shared server, turn the sandbox on:
+
+1. Install the `bubblewrap` and `socat` packages. The sandbox cannot start without them, and with `SANDBOX=1` a build then fails instead of running unconfined.
+2. In `.env`, set `SANDBOX=1` and a fine-grained `GH_TOKEN`. Set `GITHUB_OWNER` if repositories should go to an organization.
+3. Run `gh auth setup-git` once as the `friday` user, so `git push` can use the token.
+
+Two things behave differently inside the sandbox:
+
+- **Only Python and Node package hosts are allowed by default.** A project in another language needs its package hosts added to `SANDBOX_EXTRA_DOMAINS`, for example `crates.io static.crates.io` for Rust or `proxy.golang.org sum.golang.org` for Go.
+- **Each sandboxed command gets its own private network.** A server started in one command cannot be called from another. To test a running server, the agent has to start it and call it within the same command.
+
 ### Commands
 
 | Command | What it does |
@@ -180,6 +195,8 @@ friday/
 ├── config.py         Settings loaded from .env
 ├── test_friday.py  Checks for the guards: python test_friday.py
 ├── service.ps1       Runs the bot in the background on Windows
+├── deploy/
+│   └── friday.service   Runs the bot under systemd on a Linux server
 ├── friday.log      Created on first run
 ├── friday.db       Created on first run
 └── workspace/        One folder per project
@@ -215,7 +232,7 @@ Project state (title, stage, status, session, folder, pull request links, last u
 ## Limitations
 
 - Jobs do not survive a restart. When the bot starts again it tells you which projects were cut off, and a reply to the project continues it from its saved session.
-- The bot must be running on your computer to respond. There is no hosted mode, and the background script is Windows only.
+- The bot must be running on your computer to respond. There is no hosted mode. The background script is Windows only; on a Linux server use the systemd unit.
 - Review fixes start when you tap the button. The bot does not watch pull requests for new comments by itself.
 - It is built for one person. There are no accounts, roles or shared projects.
 
