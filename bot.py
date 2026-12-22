@@ -485,7 +485,10 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await context.bot.send_message(chat_id, f"\"{project['title']}\" is not running.")
     elif action == "open":
         text, buttons = project_card(project)
-        await query.edit_message_text(text, reply_markup=buttons)
+        try:  # the card quotes the agent's last message, so it gets the same formatting
+            await query.edit_message_text(to_html(text), parse_mode="HTML", reply_markup=buttons)
+        except BadRequest:
+            await query.edit_message_text(text, reply_markup=buttons)
     elif action == "report":
         if project["id"] in RUNNING:
             action_now = db.get(project["id"])["last_action"] or "just started"
