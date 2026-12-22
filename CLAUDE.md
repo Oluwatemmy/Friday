@@ -1,6 +1,6 @@
 # Friday
 
-A personal Telegram bot for one user. It researches a topic, plans the idea the user picks,
+A personal Telegram bot for one user. It holds a general conversation, researches a topic, plans the idea the user picks,
 builds it with the Claude Agent SDK and opens pull requests on GitHub. `README.md` is the
 user-facing description and is kept accurate: read it first, and update it in the same pull
 request whenever behaviour, settings or setup steps change.
@@ -26,6 +26,10 @@ The local folder may still be called `buildbot`, the project's old name. The rep
 A project moves through stages: research, plan, build, with report and fix as side jobs. Each
 stage is one agent run in the project's own folder under `workspace/`, resuming the same
 Claude session. Only the build and fix stages have a shell.
+
+The conversation is a hidden row in the same table with the stage `chat`. A plain message goes
+to the open project (the `active` table), or to the conversation when none is open. Its agent
+gets two in-process tools, `start_research` and `start_plan`, defined in `agent.py`.
 
 ## Working on it
 
@@ -72,6 +76,8 @@ Each has a check in `test_friday.py`. Do not weaken one without the owner asking
 - The Telegram token is removed from the environment before any agent starts.
 - File tools cannot leave the project folder (read-only access to installed skills excepted).
 - No shell before the user approves a plan.
+- The conversation has no shell and can start only a research or a plan job. It cannot
+  approve, build, or write to an existing project.
 - No Claude attribution: set in the agent's settings, checked on every shell command, and
   stated in every prompt.
 - With `SANDBOX=1` a build fails if the sandbox cannot start. It never runs unconfined.
@@ -105,5 +111,6 @@ and Linux less, so explain each step plainly: what it does and what to expect.
 - A build whose plan has two repositories.
 - The fix job against real review comments.
 - `service.ps1 install` on a clean Windows machine.
+- The conversation against the real agent: an answer, a job started from it, and `/new`.
 
 Remove a line from this list in the pull request that proves it.

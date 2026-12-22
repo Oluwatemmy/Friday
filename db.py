@@ -16,7 +16,8 @@ _conn.execute(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         chat_id INTEGER NOT NULL,
         title TEXT NOT NULL,
-        stage TEXT NOT NULL,          -- research | plan | build: what a follow-up message runs
+        stage TEXT NOT NULL,          -- research | plan | build: what a follow-up message runs.
+                                      -- chat: the hidden row that holds the general conversation
         session_id TEXT,              -- Claude session to resume
         workdir TEXT,
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
@@ -33,13 +34,14 @@ for _column in ("last_action", "last_summary", "prs", "updated_at", "status"):
 _conn.commit()
 
 
-def create(chat_id: int, title: str, stage: str) -> int:
+def create(chat_id: int, title: str, stage: str, activate: bool = True) -> int:
     cur = _conn.execute(
         "INSERT INTO projects (chat_id, title, stage) VALUES (?, ?, ?)",
         (chat_id, title, stage),
     )
     _conn.commit()
-    set_active(chat_id, cur.lastrowid)
+    if activate:
+        set_active(chat_id, cur.lastrowid)
     return cur.lastrowid
 
 
@@ -64,8 +66,13 @@ def delete(project_id: int) -> None:
 
 def list_for(chat_id: int):
     return _conn.execute(
-        "SELECT * FROM projects WHERE chat_id = ? ORDER BY id DESC LIMIT 20", (chat_id,)
+        "SELECT * FROM projects WHERE chat_id = ? AND stage != 'chat' ORDER BY id DESC LIMIT 20", (chat_id,)
     ).fetchall()
+
+
+def get_chat(chat_id: int):
+    """The row holding the general conversation, if there is one yet."""
+    return _conn.execute("SELECT * FROM projects WHERE chat_id = ? AND stage = 'chat'", (chat_id,)).fetchone()
 
 
 def set_active(chat_id: int, project_id: int) -> None:
@@ -74,6 +81,12 @@ def set_active(chat_id: int, project_id: int) -> None:
         "ON CONFLICT(chat_id) DO UPDATE SET project_id = excluded.project_id",
         (chat_id, project_id),
     )
+    _conn.commit()
+
+
+def clear_active(chat_id: int) -> None:
+    """No project is open: plain messages go to the conversation."""
+    _conn.execute("DELETE FROM active WHERE chat_id = ?", (chat_id,))
     _conn.commit()
 
 

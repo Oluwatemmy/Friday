@@ -419,6 +419,103 @@ def test_agent_markdown_becomes_telegram_formatting():
     assert bot.chunks_of("y" * 9000) == ["y" * 4000, "y" * 4000, "y" * 1000]
 
 
+def test_conversation_has_no_shell_and_starts_only_research_and_plan():
+    import asyncio
+    import shutil
+    from types import SimpleNamespace
+
+    # Only the build stage has a shell. The conversation reads web pages, like research does.
+    for mode, tools in agent.MODES.items():
+        if mode != "build":
+            assert "Bash" not in tools["tools"] + tools["allowed_tools"], mode
+    assert agent.CHAT_TOOLS == ["mcp__friday__start_research", "mcp__friday__start_plan"]
+    server = agent.chat_server(None)
+    assert agent.agent_options(str(config.ROOT), "chat", chat_tools=server).mcp_servers == {"friday": server}
+    for mode in agent.MODES:  # no stage but the conversation gets the tools, even if handed them
+        if mode != "chat":
+            assert agent.agent_options(str(config.ROOT), mode, chat_tools=server).mcp_servers == {}, mode
+
+    sent, started = [], []
+
+    async def send_message(chat_id, text):
+        sent.append(text)
+
+    def create_task(coro):
+        coro.close()
+        started.append(1)
+
+    context = SimpleNamespace(bot=SimpleNamespace(send_message=send_message),
+                              application=SimpleNamespace(create_task=create_task))
+    made = []
+    try:
+        before = {p["id"] for p in db.list_for(5)}
+        for mode in ("build", "report", "chat", "fix"):  # it cannot start anything with a shell
+            assert asyncio.run(bot.start_from_chat(context, 5, mode, "an app")).startswith("Not started")
+        assert asyncio.run(bot.start_from_chat(context, 5, "plan", "  ")).startswith("Not started")
+        assert {p["id"] for p in db.list_for(5)} == before and not started
+        said = asyncio.run(bot.start_from_chat(context, 5, "research", "invoicing\ntools"))
+        (new_id,) = {p["id"] for p in db.list_for(5)} - before
+        project = db.get(new_id)
+        made.append(project["workdir"])
+        assert project["title"] == "invoicing tools" and project["stage"] == "research" and len(started) == 1
+        assert said.startswith("Started") and db.get_active(5)["id"] == new_id  # the new project is open
+    finally:
+        bot.RUNNING.clear()
+        for path in made:
+            shutil.rmtree(path, ignore_errors=True)
+
+
+def test_plain_messages_go_to_the_open_project_or_else_to_the_conversation():
+    import asyncio
+    import shutil
+    from types import SimpleNamespace
+
+    sent, runs = [], []
+
+    async def send_message(chat_id, text):
+        sent.append(text)
+
+    def create_task(run):
+        runs.append(run)
+
+    context = SimpleNamespace(bot=SimpleNamespace(send_message=send_message),
+                              application=SimpleNamespace(create_task=create_task))
+    real, bot.run_stage = bot.run_stage, lambda app, chat_id, project_id, mode, prompt: (project_id, mode, prompt)
+
+    def say(text):
+        update = SimpleNamespace(effective_chat=SimpleNamespace(id=9), message=SimpleNamespace(text=text))
+        asyncio.run(bot.on_text(update, context))
+
+    try:
+        say("what is the capital of Peru?")  # nothing open: the conversation answers
+        chat = db.get_chat(9)
+        assert runs[-1] == (chat["id"], "chat", "what is the capital of Peru?")
+        assert chat["status"] is None and chat["stage"] == "chat"  # a reply is not a job
+        assert db.list_for(9) == [] and db.get_active(9) is None  # hidden, and not opened as a project
+        assert Path(chat["workdir"]).is_dir()
+        say("and of Chile?")  # still answering: refused, not run twice
+        assert len(runs) == 1 and "still answering" in sent[-1]
+        # The reply in progress does not use up the job limit, but every other job does.
+        assert bot.busy() == 0
+        bot.RUNNING[-1] = None
+        assert bot.busy() == 1
+        bot.RUNNING.clear()
+
+        pid = db.create(9, "shop", "plan")  # a project is open: the message is its follow-up
+        db.update(pid, session_id="s1")
+        say("use Postgres")
+        assert runs[-1] == (pid, "plan", "use Postgres") and db.get(pid)["status"] == "running"
+        bot.RUNNING.clear()
+        db.clear_active(9)  # what /chat and the Back to chat button do
+        say("thanks")
+        assert runs[-1] == (chat["id"], "chat", "thanks")
+        assert db.get_chat(9)["id"] == chat["id"]  # one conversation, kept
+    finally:
+        bot.run_stage = real
+        bot.RUNNING.clear()
+        shutil.rmtree(db.get_chat(9)["workdir"], ignore_errors=True)
+
+
 if __name__ == "__main__":
     for name, check in list(globals().items()):
         if name.startswith("test_"):

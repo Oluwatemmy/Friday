@@ -13,16 +13,29 @@ from claude_agent_sdk import (
     SystemMessage,
     TextBlock,
     ToolUseBlock,
+    create_sdk_mcp_server,
     query,
+    tool,
 )
 
 import config
-from prompts import SYSTEM_APPEND
+from prompts import CHAT, SYSTEM_APPEND
 
 READ_ONLY_TOOLS = ["WebSearch", "WebFetch", "Read", "Write", "Edit", "Glob", "Grep", "Skill"]
 
-# Research, planning and progress reports cannot run shell commands at all. Building can.
+# What the conversation can set going, and nothing else: two jobs that have no shell themselves.
+# It reads web pages, so it must never be able to approve a plan, build, or write to a project.
+CHAT_STARTS = {
+    "research": "Start a research job: thorough web research on a topic that ends in software project "
+    "ideas the user picks from. Give the topic in the user's words.",
+    "plan": "Start a planning job for a software project the user has described and wants planned or "
+    "built. Give the idea in full, in the user's words.",
+}
+CHAT_TOOLS = [f"mcp__friday__start_{mode}" for mode in CHAT_STARTS]
+
+# Research, planning, progress reports and the conversation cannot run shell commands at all. Building can.
 MODES = {
+    "chat": {"tools": READ_ONLY_TOOLS, "allowed_tools": READ_ONLY_TOOLS + CHAT_TOOLS},
     "research": {"tools": READ_ONLY_TOOLS, "allowed_tools": READ_ONLY_TOOLS},
     "plan": {"tools": READ_ONLY_TOOLS, "allowed_tools": READ_ONLY_TOOLS},
     "report": {"tools": ["Read", "Glob", "Grep"], "allowed_tools": ["Read", "Glob", "Grep"]},
@@ -155,14 +168,32 @@ def _describe(block: ToolUseBlock) -> str:
     return f"{block.name}: {str(detail)[:150]}".strip(": ")
 
 
-def agent_options(cwd: str, mode: str, resume: str | None = None) -> ClaudeAgentOptions:
+def chat_server(start: Callable[[str, str], Awaitable[str]]):
+    """The conversation's own tools, run inside the bot: start_research and start_plan.
+
+    start(mode, text) starts the job and returns what to tell the agent about it.
+    """
+
+    def starter(mode: str):
+        @tool(f"start_{mode}", CHAT_STARTS[mode], {"text": str})
+        async def run(args):
+            return {"content": [{"type": "text", "text": await start(mode, str(args.get("text") or ""))}]}
+
+        return run
+
+    return create_sdk_mcp_server("friday", tools=[starter(mode) for mode in CHAT_STARTS])
+
+
+def agent_options(cwd: str, mode: str, resume: str | None = None, chat_tools=None) -> ClaudeAgentOptions:
+    chat = mode == "chat"
     return ClaudeAgentOptions(
         cwd=cwd,
         resume=resume,
-        model=config.CLAUDE_MODEL,
+        model=config.CHAT_MODEL if chat else config.CLAUDE_MODEL,
         max_turns=config.MAX_TURNS,
         permission_mode="acceptEdits",
-        system_prompt={"type": "preset", "preset": "claude_code", "append": SYSTEM_APPEND},
+        system_prompt={"type": "preset", "preset": "claude_code", "append": SYSTEM_APPEND + (CHAT if chat else "")},
+        mcp_servers={"friday": chat_tools} if chat and chat_tools else {},  # no other stage can start jobs
         skills="all",  # every installed skill and plugin skill, in every stage
         settings=json.dumps(SETTINGS),
         hooks={
@@ -183,8 +214,9 @@ async def run_agent(
     resume: str | None = None,
     on_progress: Callable[[str], Awaitable[None]] | None = None,
     on_session: Callable[[str], None] | None = None,
+    chat_tools=None,
 ) -> AgentResult:
-    options = agent_options(cwd, mode, resume)
+    options = agent_options(cwd, mode, resume, chat_tools)
     last_text = ""
     session_id = resume
     result: AgentResult | None = None

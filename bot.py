@@ -1,4 +1,4 @@
-"""Telegram bot: research -> pick -> plan -> approve -> build -> pull request."""
+"""Telegram bot: a conversation, and research -> pick -> plan -> approve -> build -> pull request."""
 import asyncio
 import html
 import json
@@ -10,8 +10,10 @@ import subprocess
 import textwrap
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.constants import ChatAction
 from telegram.error import BadRequest, TelegramError
 from telegram.ext import (
     Application,
@@ -25,7 +27,7 @@ from telegram.ext import (
 import config
 import db
 import prompts
-from agent import AgentResult, run_agent
+from agent import AgentResult, chat_server, run_agent
 
 logging.basicConfig(
     level=logging.INFO,
@@ -39,6 +41,9 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("friday")
 
 RUNNING: dict[int, asyncio.Task] = {}  # project id -> running job
+# Short runs that are not a project's work: they leave its stage and status alone, and are
+# not held back by the job limit.
+LIGHT = ("report", "chat")
 
 # A pull request link. Owner and name must start with a letter or digit, as on GitHub, so
 # neither can ever be read as a command-line option. Group 1 is owner/name.
@@ -48,6 +53,8 @@ COMMANDS = [
     BotCommand("projects", "Open your saved projects"),
     BotCommand("research", "Research a topic and suggest projects"),
     BotCommand("plan", "Plan your own idea"),
+    BotCommand("chat", "Leave the open project and just talk"),
+    BotCommand("new", "Start a fresh conversation"),
     BotCommand("stop", "Stop a running job"),
     BotCommand("help", "Show help"),
 ]
@@ -55,11 +62,15 @@ COMMANDS = [
 STAGE_LABEL = {"research": "researched", "plan": "planned", "build": "built"}
 
 HELP = (
+    "Just write to me. I answer, search the web and remember the conversation. "
+    "Ask me to research a topic or plan an idea and I start it as a project.\n\n"
     "/projects - open your saved projects\n"
     "/research <topic> - research a topic and suggest projects\n"
     "/plan <idea> - skip research and plan your own idea\n"
+    "/chat - leave the open project and return to the conversation\n"
+    "/new - start a fresh conversation\n"
     "/stop - stop a running job\n\n"
-    "Any other message goes to the active project as a follow-up, "
+    "While a project is open, your messages go to it as follow-ups, "
     "for example \"make the backend FastAPI instead\"."
 )
 
@@ -169,7 +180,7 @@ async def after_research(bot, chat_id: int, project, result: AgentResult) -> Non
     report = Path(project["workdir"]) / "research.md"
     if report.exists():
         await bot.send_document(chat_id, report, caption="Full research")
-    await bot.send_message(chat_id, "Pick one to plan it, or reply to dig further.")
+    await bot.send_message(chat_id, "Pick one to plan it, or reply to dig further. /chat leaves the project.")
 
 
 async def after_plan(bot, chat_id: int, project, result: AgentResult) -> None:
@@ -180,7 +191,7 @@ async def after_plan(bot, chat_id: int, project, result: AgentResult) -> None:
     if plan.exists():
         await bot.send_document(chat_id, plan, caption="Full plan")
     await send_long(bot, chat_id, result.text, reply_markup=buttons)
-    await bot.send_message(chat_id, "Approve to start building, or reply with changes.")
+    await bot.send_message(chat_id, "Approve to start building, or reply with changes. /chat leaves the project.")
 
 
 async def after_build(bot, chat_id: int, project, result: AgentResult) -> None:
@@ -192,7 +203,12 @@ async def after_build(bot, chat_id: int, project, result: AgentResult) -> None:
     await send_long(bot, chat_id, result.text, reply_markup=buttons)
 
 
-AFTER = {"research": after_research, "plan": after_plan, "build": after_build, "report": after_build}
+async def after_chat(bot, chat_id: int, project, result: AgentResult) -> None:
+    await send_long(bot, chat_id, result.text)
+
+
+AFTER = {"research": after_research, "plan": after_plan, "build": after_build, "report": after_build,
+         "chat": after_chat}
 
 
 # --- the project menu ---------------------------------------------------
@@ -245,7 +261,7 @@ def project_card(project):
         lines.append("Pull requests:\n" + project["prs"])
     if project["last_summary"]:
         lines.append("\nLast update:\n" + project["last_summary"][:1500])
-    lines.append("\nThis is now the active project: any message you send goes to it.")
+    lines.append("\nThis is now the open project: any message you send goes to it, until you go back to chat.")
     rows = [[InlineKeyboardButton("Progress report", callback_data=f"report:{pid}")]]
     if pid in RUNNING:
         rows.append([InlineKeyboardButton("Stop", callback_data=f"stop:{pid}")])
@@ -259,7 +275,12 @@ def project_card(project):
             InlineKeyboardButton("Remove", callback_data=f"remove:{pid}"),
         ]
     )
-    rows.append([InlineKeyboardButton("Back to projects", callback_data="menu:0")])
+    rows.append(
+        [
+            InlineKeyboardButton("Back to projects", callback_data="menu:0"),
+            InlineKeyboardButton("Back to chat", callback_data="chat:0"),
+        ]
+    )
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
@@ -268,7 +289,7 @@ def project_card(project):
 
 NO_PR = "made no pull request"
 CONTINUE = {
-    "failed": "Reply to continue this project.",
+    "failed": "Reply to continue.",
     NO_PR: "This build ended without opening a pull request, so it is not counted as built. Reply to continue it.",
 }
 
@@ -289,6 +310,12 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
     started = time.monotonic()
     last_edit = 0.0
     status = None
+    chat = mode == "chat"  # a conversation shows "typing", not a status message
+    tools = None
+    if chat:
+        # start_stage needs only these two things from a handler's context.
+        context = SimpleNamespace(bot=bot, application=app)
+        tools = chat_server(lambda start_mode, text: start_from_chat(context, chat_id, start_mode, text))
 
     async def on_progress(action: str) -> None:
         nonlocal last_edit
@@ -298,12 +325,15 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
         db.update(project_id, last_action=action)
         minutes = int((time.monotonic() - started) // 60)
         try:
-            await status.edit_text(f"{label}, {minutes} min\n{action}")
+            if chat:
+                await bot.send_chat_action(chat_id, ChatAction.TYPING)
+            else:
+                await status.edit_text(f"{label}, {minutes} min\n{action}")
         except TelegramError:
             pass
 
     async def finish(outcome: str, note: str | None = None) -> None:
-        if mode != "report":  # a report reads the project, it does not change its status
+        if mode not in LIGHT:  # a report or a chat reply does not change a project's status
             db.update(project_id, status=outcome)
         minutes = int((time.monotonic() - started) // 60)
         try:
@@ -315,7 +345,10 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
             log.exception("Could not report the outcome")
 
     try:
-        status = await bot.send_message(chat_id, f"{label}: starting...")
+        if chat:
+            await bot.send_chat_action(chat_id, ChatAction.TYPING)
+        else:
+            status = await bot.send_message(chat_id, f"{label}: starting...")
         result = await asyncio.wait_for(
             run_agent(
                 prompt,
@@ -324,6 +357,7 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
                 project["session_id"],
                 on_progress,
                 on_session=lambda session_id: db.update(project_id, session_id=session_id),
+                chat_tools=tools,
             ),
             timeout=config.JOB_TIMEOUT_MINUTES * 60,
         )
@@ -358,22 +392,32 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
     await AFTER[mode](bot, chat_id, db.get(project_id), result)
 
 
+def busy() -> int:
+    """Running jobs that count towards the limit. The conversation is not one of them."""
+    return sum(1 for pid in RUNNING if (project := db.get(pid)) is None or project["stage"] != "chat")
+
+
 async def start_stage(context, chat_id: int, project_id: int, mode: str, prompt: str) -> bool:
     """Start a job. Returns False, after telling the user why, when it cannot start."""
     if project_id in RUNNING:
-        await context.bot.send_message(chat_id, "This project is already working. Send /stop first.")
-        return False
-    if mode != "report" and len(RUNNING) >= config.MAX_CONCURRENT_JOBS:  # a report is short, let it through
         await context.bot.send_message(
             chat_id,
-            f"{len(RUNNING)} projects are already working, which is the limit. "
+            "I am still answering your last message. Wait for it, or send /stop."
+            if mode == "chat"
+            else "This project is already working. Send /stop first.",
+        )
+        return False
+    if mode not in LIGHT and busy() >= config.MAX_CONCURRENT_JOBS:  # a report or a reply is short, let it through
+        await context.bot.send_message(
+            chat_id,
+            f"{busy()} projects are already working, which is the limit. "
             "Wait for one to finish, or send /stop to stop one, then try again.",
         )
         return False
     if mode == "build" and (problem := gh_problem()):
         await context.bot.send_message(chat_id, problem)
         return False
-    if mode != "report":
+    if mode not in LIGHT:
         # The stage moves when the job starts, so a follow-up after a failed build still
         # runs as a build. Whether it finished is kept separately in status.
         db.update(project_id, stage=mode, status="running")
@@ -394,18 +438,67 @@ def new_project(chat_id: int, title: str, stage: str) -> int:
     return project_id
 
 
-async def start_new(context, chat_id: int, project_id: int, mode: str, prompt: str) -> None:
+async def start_new(context, chat_id: int, project_id: int, mode: str, prompt: str) -> bool:
     """Start a project's first job. If it cannot start, drop the project so no empty one is left in the list."""
-    if not await start_stage(context, chat_id, project_id, mode, prompt):
-        shutil.rmtree(db.get(project_id)["workdir"], ignore_errors=True)
-        db.delete(project_id)
+    if await start_stage(context, chat_id, project_id, mode, prompt):
+        return True
+    shutil.rmtree(db.get(project_id)["workdir"], ignore_errors=True)
+    db.delete(project_id)
+    return False
+
+
+# --- the conversation ---------------------------------------------------
+
+
+def chat_project(chat_id: int):
+    """The hidden project that holds the general conversation. Made on first use, never listed."""
+    chat = db.get_chat(chat_id)
+    if not chat:
+        project_id = db.create(chat_id, "Chat", "chat", activate=False)
+        db.update(project_id, workdir=str(workdir_for(project_id, "chat")))
+        chat = db.get(project_id)
+    return chat
+
+
+async def start_from_chat(context, chat_id: int, mode: str, text: str) -> str:
+    """Start the research or plan job the conversation asked for. Returns what to tell its agent.
+
+    These are the only two jobs it can start, and neither has a shell. Building still takes
+    the user's own tap on Approve and build.
+    """
+    text = " ".join(text.split())[:1000]
+    if mode not in ("research", "plan") or not text:
+        return "Not started: give the topic or the idea as text."
+    prompt = prompts.RESEARCH.format(topic=text) if mode == "research" else prompts.PLAN.format(idea=text)
+    if not await start_new(context, chat_id, new_project(chat_id, text, mode), mode, prompt):
+        return "Not started. The user has been told why."
+    return (
+        f"Started as the project \"{short_title(text)}\". It reports to the user by itself when it is done. "
+        "That project is now open: the user's next messages go to it, until they send /chat to come back here."
+    )
 
 
 # --- handlers -----------------------------------------------------------
 
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await update.message.reply_text("I research, plan and build projects for you.\n\n" + HELP)
+    await update.message.reply_text("I am your assistant, and I research, plan and build projects for you.\n\n" + HELP)
+
+
+async def cmd_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    db.clear_active(update.effective_chat.id)
+    await update.message.reply_text("Back in chat. Your messages come to me now, not to a project.")
+
+
+async def cmd_new(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Forget the conversation so far. The notes the agent keeps in its folder stay."""
+    chat_id = update.effective_chat.id
+    chat = chat_project(chat_id)
+    if chat["id"] in RUNNING:
+        RUNNING[chat["id"]].cancel()
+    db.update(chat["id"], session_id=None)
+    db.clear_active(chat_id)
+    await update.message.reply_text("Fresh conversation. What do you need?")
 
 
 async def cmd_research(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -447,11 +540,11 @@ async def cmd_stop(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """A plain message continues the active project in its current stage."""
+    """A plain message continues the open project in its current stage, or the conversation when none is open."""
     chat_id = update.effective_chat.id
     project = db.get_active(chat_id)
     if not project:
-        await update.message.reply_text(HELP)
+        await start_stage(context, chat_id, chat_project(chat_id)["id"], "chat", update.message.text)
         return
     if not project["session_id"] and project["id"] not in RUNNING:
         # The first run never got going, so there is nothing to continue.
@@ -473,11 +566,16 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         text, buttons = projects_menu(chat_id)
         await query.edit_message_text(text, reply_markup=buttons)
         return
+    if action == "chat":
+        db.clear_active(chat_id)
+        await context.bot.send_message(chat_id, "Back in chat. Your messages come to me now, not to a project.")
+        return
     project = db.get(int(project_id))
     if not project or project["chat_id"] != chat_id:
         await query.edit_message_text("That project no longer exists. Send /projects.")
         return
-    db.set_active(chat_id, project["id"])
+    if project["stage"] != "chat":  # stopping a reply must not open the conversation as a project
+        db.set_active(chat_id, project["id"])
     if action == "stop":
         if project["id"] in RUNNING:
             RUNNING[project["id"]].cancel()
@@ -606,6 +704,8 @@ def main() -> None:
     app.add_handler(CommandHandler("research", cmd_research, filters=me))
     app.add_handler(CommandHandler("plan", cmd_plan, filters=me))
     app.add_handler(CommandHandler("projects", cmd_projects, filters=me))
+    app.add_handler(CommandHandler("chat", cmd_chat, filters=me))
+    app.add_handler(CommandHandler("new", cmd_new, filters=me))
     app.add_handler(CommandHandler("stop", cmd_stop, filters=me))
     app.add_handler(MessageHandler(me & filters.TEXT & ~filters.COMMAND, on_text))
     app.add_handler(CallbackQueryHandler(on_button))
