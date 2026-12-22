@@ -403,6 +403,22 @@ def test_deploy_script_and_workflow_keep_their_safety_properties():
     assert "contents: read" in workflow
 
 
+def test_agent_markdown_becomes_telegram_formatting():
+    got = bot.to_html("- **History:** stripped `Co-Authored-By` from <main> & [PR](https://github.com/a/b/pull/1)")
+    assert got == ('- <b>History:</b> stripped <code>Co-Authored-By</code> from &lt;main&gt; &amp; '
+                   '<a href="https://github.com/a/b/pull/1">PR</a>')
+    assert bot.to_html("## Done **now**\n2 * 3 * 4") == "<b>Done now</b>\n2 * 3 * 4"
+    # Nothing inside code is read as formatting, and it cannot break the HTML.
+    assert bot.to_html("`**a** <b>`") == "<code>**a** &lt;b&gt;</code>"
+    assert bot.to_html("```py\nx = '**y**'\n```") == "<pre>x = '**y**'\n</pre>"
+
+    long = "\n".join(f"line {i} " + "x" * 60 for i in range(200))
+    parts = bot.chunks_of(long)
+    assert len(parts) > 1 and all(len(p) <= 4000 for p in parts)
+    assert "\n".join(parts) == long  # cut only at line breaks, nothing lost
+    assert bot.chunks_of("y" * 9000) == ["y" * 4000, "y" * 4000, "y" * 1000]
+
+
 if __name__ == "__main__":
     for name, check in list(globals().items()):
         if name.startswith("test_"):

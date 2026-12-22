@@ -1,5 +1,6 @@
 """Telegram bot: research -> pick -> plan -> approve -> build -> pull request."""
 import asyncio
+import html
 import json
 import logging
 import logging.handlers
@@ -11,7 +12,7 @@ import time
 from pathlib import Path
 
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.error import TelegramError
+from telegram.error import BadRequest, TelegramError
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -63,12 +64,51 @@ HELP = (
 )
 
 
+_FENCE = re.compile(r"```[^\n`]*\n(.*?)```", re.S)
+_INLINE_CODE = re.compile(r"`([^`\n]+)`")
+_HEADING = re.compile(r"^#{1,6}[ \t]+(.+)$", re.M)
+_BOLD = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*")
+_LINK = re.compile(r"\[([^\]\n]+)\]\((https?://[^\s)\"]+)\)")
+
+
+def to_html(text: str) -> str:
+    """The agent's Markdown as Telegram HTML: bold, headings, code and links. The rest stays as typed."""
+    code: list[str] = []
+
+    def keep(tag: str):  # code is set aside so nothing inside it is read as formatting
+        def stash(match: re.Match) -> str:
+            code.append(f"<{tag}>{match[1]}</{tag}>")
+            return f"\x00{len(code) - 1}\x00"
+        return stash
+
+    text = html.escape(text.replace("\x00", ""), quote=False)
+    text = _FENCE.sub(keep("pre"), text)
+    text = _INLINE_CODE.sub(keep("code"), text)
+    text = _HEADING.sub(lambda m: "<b>" + m[1].replace("**", "") + "</b>", text)
+    text = _BOLD.sub(r"<b>\1</b>", text)
+    text = _LINK.sub(r'<a href="\2">\1</a>', text)
+    return re.sub(r"\x00(\d+)\x00", lambda m: code[int(m[1])], text)
+
+
+def chunks_of(text: str, size: int = 4000) -> list[str]:
+    """Pieces that fit in one Telegram message, cut at a line break where there is one."""
+    chunks = []
+    while len(text) > size:
+        cut = text.rfind("\n", size // 2, size)
+        cut = cut if cut > 0 else size
+        chunks.append(text[:cut])
+        text = text[cut:].lstrip("\n")
+    return chunks + [text]
+
+
 async def send_long(bot, chat_id: int, text: str, **kwargs) -> None:
-    text = text.strip() or "(no output)"
-    chunks = [text[i : i + 4000] for i in range(0, len(text), 4000)]
+    chunks = chunks_of(text.strip() or "(no output)")
     for i, chunk in enumerate(chunks):
         extra = kwargs if i == len(chunks) - 1 else {}
-        await bot.send_message(chat_id, chunk, **extra)
+        try:
+            await bot.send_message(chat_id, to_html(chunk), parse_mode="HTML", **extra)
+        except BadRequest:  # formatting Telegram cannot parse: send it exactly as written
+            await bot.send_message(chat_id, chunk, **extra)
 
 
 def workdir_for(project_id: int, title: str) -> Path:
