@@ -29,6 +29,8 @@ _load_env_file()
 TELEGRAM_BOT_TOKEN = os.environ.pop("TELEGRAM_BOT_TOKEN", "")
 ALLOWED_USER_ID = int(os.environ.get("ALLOWED_USER_ID") or 0)
 CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL") or None
+# Optional: a different (usually faster) model for the conversation. Jobs keep CLAUDE_MODEL.
+CHAT_MODEL = os.environ.get("CHAT_MODEL") or CLAUDE_MODEL
 MAX_TURNS = int(os.environ.get("MAX_TURNS") or 200)
 JOB_TIMEOUT_MINUTES = int(os.environ.get("JOB_TIMEOUT_MINUTES") or 180)
 MAX_CONCURRENT_JOBS = int(os.environ.get("MAX_CONCURRENT_JOBS") or 2)

@@ -1,8 +1,8 @@
 # Friday
 
-**A personal Telegram bot that turns a topic into a pull request.**
+**A personal Telegram bot that you can talk to, and that turns a topic into a pull request.**
 
-Send it a topic from your phone. It researches the space, proposes project ideas, writes a plan for the one you pick, and after you approve, builds the project on your computer and opens pull requests on your GitHub. It runs locally on the [Claude Agent SDK](https://docs.claude.com/en/api/agent-sdk/overview) and uses your Claude subscription.
+Write to it from your phone like any assistant: it answers, searches the web and remembers the conversation. Ask it to research a topic, or send one with `/research`, and it researches the space, proposes project ideas, writes a plan for the one you pick, and after you approve, builds the project on your computer and opens pull requests on your GitHub. It runs locally on the [Claude Agent SDK](https://docs.claude.com/en/api/agent-sdk/overview) and uses your Claude subscription.
 
 ```mermaid
 flowchart LR
@@ -27,10 +27,11 @@ flowchart LR
 
 ## Features
 
+- **Conversation.** Any message is answered like a personal assistant would, with web search when it needs current facts. Say "research invoicing tools for freelancers" or "plan a habit tracker" and it starts that project for you, no command needed.
 - **Research.** Searches the web for existing products, gaps and complaints, then sends 3 to 6 project ideas as buttons along with the full findings as a file.
 - **Planning.** Writes a `PLAN.md` covering scope, tech stack, architecture, repositories and an ordered task list. Nothing is built until you approve it.
 - **Building.** Creates private GitHub repositories, implements the plan on a branch, runs the code and its tests, and opens a pull request for each repository.
-- **Follow-ups in plain language.** Any message you send continues the active project: "use Postgres instead", "fix the failing test".
+- **Follow-ups in plain language.** While a project is open, any message you send continues it: "use Postgres instead", "fix the failing test". `/chat` takes you back to the conversation.
 - **Your skills come along.** Every skill and plugin skill installed in your Claude Code is available to the agent in each stage.
 - **Fixes its own pull requests.** One tap sends the agent back to address review comments and failing checks on the pull requests it opened.
 - **Runs in the background.** On Windows it can start at logon with no window and restart itself if it dies. On a Linux server it runs under systemd, with an optional sandbox for build commands.
@@ -95,9 +96,10 @@ All settings live in `.env`.
 | `ALLOWED_USER_ID` | Yes | | Your numeric Telegram user id. Nobody else can use the bot |
 | `CLAUDE_CODE_OAUTH_TOKEN` | No | | Token from `claude setup-token`. Leave empty if you are already logged in with `claude` on this computer |
 | `CLAUDE_MODEL` | No | SDK default | Model to use for every stage |
+| `CHAT_MODEL` | No | `CLAUDE_MODEL` | Model for the conversation only, for example a faster one. Jobs keep `CLAUDE_MODEL` |
 | `MAX_TURNS` | No | `200` | Most agent turns allowed in one run |
 | `JOB_TIMEOUT_MINUTES` | No | `180` | A job is stopped after this many minutes. Reply to continue it |
-| `MAX_CONCURRENT_JOBS` | No | `2` | How many projects may work at the same time. Progress reports are not counted |
+| `MAX_CONCURRENT_JOBS` | No | `2` | How many projects may work at the same time. Progress reports and conversation replies are not counted |
 | `GH_TOKEN` | No | | A fine-grained GitHub token used instead of `gh auth login`. Meant for a server |
 | `GITHUB_OWNER` | No | | Create repositories under this organization instead of your personal account |
 | `FRIDAY_DATA` | No | the code folder | Where `.env`, the database, the log and the workspace live. Set in the service file on a server, not in `.env` |
@@ -263,9 +265,19 @@ Day to day:
 | `/research <topic>` | Researches the topic and sends project ideas as buttons |
 | `/plan <idea>` | Skips research and plans your own idea |
 | `/projects` | Opens the menu of your saved projects |
-| `/stop` | Stops the running job. If several are running, it asks which one |
+| `/chat` | Leaves the open project. Your messages go to the conversation again |
+| `/new` | Starts a fresh conversation. The earlier one is forgotten, apart from what you asked it to remember |
+| `/stop` | Stops the running job or reply. If several are running, it asks which one |
 | `/help` | Shows the command list |
-| any other message | Follow-up to the active project, in its current stage |
+| any other message | With no project open: the conversation. With a project open: a follow-up to it, in its current stage |
+
+### Talking to it
+
+With no project open, every message goes to the conversation. It can search the web, read pages you link, and keep notes when you ask it to remember something. It cannot run commands or build anything.
+
+When you ask it to research a topic for project ideas, or to plan a project, it starts that as a project, exactly as `/research` and `/plan` do. Starting or opening a project **opens** it: from then on your messages are follow-ups to that project. Send `/chat`, or tap **Back to chat** on the project's card, to return to the conversation. A project that is working keeps working after you leave it and still reports when it is done.
+
+Each reply is a full agent run, so expect a few seconds before it answers. One reply at a time: a message sent while it is still answering is refused, not queued.
 
 ### A typical session
 
@@ -279,7 +291,7 @@ Day to day:
 
 ### The projects menu
 
-`/projects` lists your 20 most recent projects with their status. Tapping one makes it the active project and shows:
+`/projects` lists your 20 most recent projects with their status. Tapping one opens it, so your messages go to it, and shows:
 
 - its status, start time and last activity
 - what it is doing right now, if a job is running
@@ -289,6 +301,7 @@ Day to day:
 - **Fix reviews and failing checks**: shown once the project has pull requests. The agent reads the review comments and check results, fixes them on the pull request's branch and pushes. It never merges, and it only runs on private repositories
 - **Files**: sends `research.md` and `PLAN.md` and shows the project folder path on the machine running Friday
 - **Remove**: takes the project off the list. Its files and GitHub repositories stay
+- **Back to chat**: leaves the project, the same as `/chat`
 
 ## How it works
 
@@ -315,6 +328,7 @@ Every project moves through stages. Each stage is one agent run inside the proje
 
 | Stage | What the agent may use | What it produces |
 |---|---|---|
+| Conversation | Web search, web fetch, file tools, and two tools that start a research or plan job | A reply |
 | Research | Web search, web fetch, file tools | `research.md`, `ideas.json` |
 | Plan | Web search, web fetch, file tools | `PLAN.md` |
 | Build | Everything above plus the shell | Repositories, commits, pull requests |
@@ -322,14 +336,17 @@ Every project moves through stages. Each stage is one agent run inside the proje
 
 In the build stage, for each repository in the plan the agent creates a private GitHub repository with only a README on `main`, does all the work on the branch `build/initial`, runs the code and tests, and opens a pull request into `main`.
 
-Project state (title, stage, status, session, folder, pull request links, last update) is stored in `friday.db`, so your projects are still there after a restart.
+The conversation is not a project: it has one Claude session of its own and one folder, `workspace/<n>-chat`, where it keeps the notes you ask for. `/new` starts a new session and leaves the notes.
+
+Project state (title, stage, status, session, folder, pull request links, last update) is stored in `friday.db`, so your projects and the conversation are still there after a restart.
 
 ## Safety
 
 - **One user.** Commands and buttons from anyone other than `ALLOWED_USER_ID` are ignored.
 - **File tools stay in the project folder.** In every stage, reading, writing and searching files outside the project's own folder is blocked (the one exception: it may read, not write, your installed skill and plugin files), so a web page read during research cannot make the agent open files elsewhere on your computer.
 - **The bot token stays with the bot.** The Telegram token is removed from the environment before any agent starts.
-- **No shell before approval.** Research, planning and progress reports cannot run shell commands. Only the build stage can, and it starts only when you tap **Approve and build**.
+- **No shell before approval.** The conversation, research, planning and progress reports cannot run shell commands. Only the build stage can, and it starts only when you tap **Approve and build**.
+- **The conversation can start two things only.** It reads web pages, so a page could try to steer it. The most it can do is start a research job or a plan job, neither of which has a shell. It cannot approve a plan, build, or send anything to an existing project.
 - **Shell commands are confined only with `SANDBOX=1`.** There are two modes:
   - **Sandbox on** (Linux and macOS): the build stage's commands can write only inside the project folder and the package caches (`~/.cache`, `~/.npm`). They can reach only GitHub, PyPI, npm, nodejs.org and the hosts in `SANDBOX_EXTRA_DOMAINS`. They cannot read the bot's `.env`, database or log, or the Claude login, and they do not see the Claude token. If the sandbox cannot start, the job fails instead of running unconfined.
   - **Sandbox off** (the default, and always on Windows): the agent runs shell commands on your computer as you. The file tools are confined to the project folder, but shell commands are not: there it is an instruction, not an enforced limit. Run the bot on a machine and account you are comfortable with.
@@ -351,6 +368,8 @@ Project state (title, stage, status, session, folder, pull request links, last u
 |---|---|
 | `Set TELEGRAM_BOT_TOKEN and ALLOWED_USER_ID in .env` | Create `.env` from `.env.example` and fill in both values |
 | The bot does not answer | Check that `python bot.py` is still running and that `ALLOWED_USER_ID` is your own id |
+| A question was sent to a project, not answered | A project is open. Send `/chat`, then ask again |
+| `I am still answering your last message` | Wait for the reply, or send `/stop`, then send it again |
 | `The GitHub CLI (gh) is not installed` | Install it from [cli.github.com](https://cli.github.com/), then run `gh auth login` |
 | `The GitHub CLI is not logged in` | Run `gh auth login`. On a server, the token in `GH_TOKEN` is missing or has expired: create a new one, put it in `.env` and restart the bot |
 | `This plan is not waiting for approval` | The button is from an earlier step. Reply to the project to change or continue it |
