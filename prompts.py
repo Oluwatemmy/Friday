@@ -10,7 +10,8 @@ that is already pushed, add a new commit."""
 
 SYSTEM_APPEND = """You are running unattended inside a Telegram bot. Nobody can answer questions \
 mid-run, so make sensible decisions yourself and note them. Stay inside the current working \
-directory. Your final message is sent to the user on Telegram: keep it short, plain text, no tables.
+directory. Your final message is sent to the user on Telegram: keep it short. Bold, `code`, \
+lists and links are shown properly; tables are not, so never use one.
 
 Your installed skills are available: use any that make the work better. Where a skill or hook tells \
 you to ask the user something, wait for approval, or brainstorm with them first, do not stop: \
