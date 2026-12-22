@@ -35,6 +35,7 @@ flowchart LR
 - **Fixes its own pull requests.** One tap sends the agent back to address review comments and failing checks on the pull requests it opened.
 - **Runs in the background.** On Windows it can start at logon with no window and restart itself if it dies. On a Linux server it runs under systemd, with an optional sandbox for build commands.
 - **Several projects at once.** Each project keeps its own folder, stage and Claude session, and you switch between them from a menu.
+- **Readable replies.** The agent's bold text, code and links are shown as formatting in Telegram, not as raw symbols.
 - **Live progress.** A status message shows what the agent is doing and for how long, and you can ask for a progress report at any time.
 - **Single user.** Only one Telegram account, the one you configure, can use the bot.
 
@@ -210,27 +211,50 @@ The workflow needs three repository secrets (Settings, Secrets and variables, Ac
 | `DEPLOY_HOST` | The server's address |
 | `DEPLOY_KNOWN_HOSTS` | One line: `friday-server` followed by the server's public host key, so the workflow knows it reached the right server |
 
-Server setup, once, as root:
+Add them on the **Secrets** tab, not the Variables tab: a variable can be read back and can show up in logs.
+
+Server setup, once, as root. Some of these lines are long: if your terminal breaks a pasted line in two, type it instead, because half a sudo rule is still a rule.
 
 ```bash
-# 1. The deploy script, and a first release.
+# 1. The deploy script, and a first release. It builds main, runs the tests and
+#    points /home/friday/current at the result.
 install -m 755 -o root -g root deploy/friday-deploy /usr/local/bin/friday-deploy
 friday-deploy
 
-# 2. A user that can run only that script.
-useradd --create-home --shell /bin/bash deploy
+# 2. The service file, so the bot runs from /home/friday/current.
+#    (On a server that already runs Friday, use "systemctl restart friday" for the last part.)
+cp /home/friday/current/deploy/friday.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now friday
+
+# 3. A user that can run only that script.
+adduser --disabled-password --gecos "" deploy
 echo 'deploy ALL=(root) NOPASSWD: /usr/local/bin/friday-deploy ""' > /etc/sudoers.d/friday-deploy
 chmod 440 /etc/sudoers.d/friday-deploy && visudo -cf /etc/sudoers.d/friday-deploy
+sudo -u deploy sudo -n /usr/local/bin/friday-deploy     # works: "Already running ..."
+sudo -u deploy sudo -n /usr/local/bin/friday-deploy x   # refused
+sudo -u deploy sudo -n id                               # refused
 
-# 3. A key for it. The private half goes into the DEPLOY_SSH_KEY secret and is then deleted here.
-ssh-keygen -t ed25519 -N "" -C friday-deploy -f /root/friday-deploy-key
+# 4. A key for it. The private half goes into the DEPLOY_SSH_KEY secret.
+ssh-keygen -t ed25519 -N "" -C friday-deploy -f /root/deploy_key
 install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
-echo "command=\"sudo /usr/local/bin/friday-deploy\",restrict $(cat /root/friday-deploy-key.pub)" > /home/deploy/.ssh/authorized_keys
+echo "command=\"sudo /usr/local/bin/friday-deploy\",restrict $(cat /root/deploy_key.pub)" > /home/deploy/.ssh/authorized_keys
 chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys
+ssh -i /root/deploy_key deploy@localhost id             # runs the deploy script, not "id"
 
-# 4. The line for the DEPLOY_KNOWN_HOSTS secret (public, safe to show).
+# 5. The line for the DEPLOY_KNOWN_HOSTS secret (public, safe to show).
 echo "friday-server $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
 ```
+
+To check the whole chain, start the workflow by hand from the Actions tab (**Run workflow**). With nothing new on `main` its log ends with `Already running <commit>. Nothing to do.`
+
+Day to day:
+
+| Situation | What to do |
+|---|---|
+| A deploy failed | The Actions run is red and the bot keeps running the previous release. Read the log, fix, and merge again or re-run the job |
+| The log prints `NOTE: ... differs from the installed ...` | The service file or the deploy script changed. Review it and install it by hand as root, with the commands from steps 1 and 2 |
+| Roll back by hand | `ln -sfn /home/friday/releases/<older> /home/friday/current && systemctl restart friday`. The five newest releases are kept |
+| Which release is running | `readlink -f /home/friday/current` |
 
 ### Commands
 
@@ -275,14 +299,15 @@ friday/
 ├── prompts.py        The instructions for each stage
 ├── db.py             Project state in SQLite
 ├── config.py         Settings loaded from .env
-├── test_friday.py  Checks for the guards: python test_friday.py
+├── test_friday.py    Checks for the guards: python test_friday.py
+├── CLAUDE.md         Notes for an AI coding session working on this repository
 ├── service.ps1       Runs the bot in the background on Windows
 ├── deploy/
 │   ├── friday.service   Runs the bot under systemd on a Linux server
 │   └── friday-deploy    Deploys the newest main on the server
 ├── .github/workflows/deploy.yml   Tests every pull request, deploys main
-├── friday.log      Created on first run
-├── friday.db       Created on first run
+├── friday.log        Created on first run
+├── friday.db         Created on first run
 └── workspace/        One folder per project
 ```
 
