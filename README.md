@@ -352,7 +352,7 @@ Project state (title, stage, status, session, folder, pull request links, last u
 | `Set TELEGRAM_BOT_TOKEN and ALLOWED_USER_ID in .env` | Create `.env` from `.env.example` and fill in both values |
 | The bot does not answer | Check that `python bot.py` is still running and that `ALLOWED_USER_ID` is your own id |
 | `The GitHub CLI (gh) is not installed` | Install it from [cli.github.com](https://cli.github.com/), then run `gh auth login` |
-| `The GitHub CLI is not logged in` | Run `gh auth login` |
+| `The GitHub CLI is not logged in` | Run `gh auth login`. On a server, the token in `GH_TOKEN` is missing or has expired: create a new one, put it in `.env` and restart the bot |
 | `This plan is not waiting for approval` | The button is from an earlier step. Reply to the project to change or continue it |
 | `This project never got started` | Its first run ended before a session existed. Start again with `/research` or `/plan` |
 | `... projects are already working, which is the limit` | Wait for one to finish, stop one, or raise `MAX_CONCURRENT_JOBS` |

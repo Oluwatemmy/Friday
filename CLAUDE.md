@@ -91,9 +91,16 @@ and Linux less, so explain each step plainly: what it does and what to expect.
 - Other software runs on the same server. Do not stop, restart or change anything that is
   not Friday's.
 
+## Things that expire
+
+- **The server's `GH_TOKEN`** is a fine-grained GitHub token named `friday-server`, owned by
+  the `Oluwatemmy-labs` organization. It expires around 2027-12-22. When it does, builds stop
+  with "The GitHub CLI is not logged in". To renew: create a new token with the same
+  permissions on GitHub, put it in `GH_TOKEN` in `/home/friday/friday/.env` on the server,
+  run `systemctl restart friday`, and update the date here.
+
 ## Not yet proven
 
-- A deploy through GitHub that ships a new commit (the chain has only run with nothing new).
 - The rollback after an unhealthy restart.
 - A build whose plan has two repositories.
 - The fix job against real review comments.
