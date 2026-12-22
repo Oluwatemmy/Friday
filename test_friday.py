@@ -429,6 +429,8 @@ def test_conversation_has_no_shell_and_starts_only_research_and_plan():
         if mode != "build":
             assert "Bash" not in tools["tools"] + tools["allowed_tools"], mode
     assert agent.CHAT_TOOLS == ["mcp__friday__start_research", "mcp__friday__start_plan"]
+    import prompts
+    assert "your name is Friday" in prompts.CHAT  # it answers as Friday, not as the model behind it
     server = agent.chat_server(None)
     assert agent.agent_options(str(config.ROOT), "chat", chat_tools=server).mcp_servers == {"friday": server}
     for mode in agent.MODES:  # no stage but the conversation gets the tools, even if handed them

@@ -27,9 +27,13 @@ READ_ONLY_TOOLS = ["WebSearch", "WebFetch", "Read", "Write", "Edit", "Glob", "Gr
 # It reads web pages, so it must never be able to approve a plan, build, or write to a project.
 CHAT_STARTS = {
     "research": "Start a research job: thorough web research on a topic that ends in software project "
-    "ideas the user picks from. Give the topic in the user's words.",
+    "ideas the user picks from. Give the topic alone, without the request around it: for \"research "
+    "tools for freelance invoicing and suggest projects\" give \"tools for freelance invoicing\". Keep "
+    "every detail the user gave about the topic. The first words become the project's title.",
     "plan": "Start a planning job for a software project the user has described and wants planned or "
-    "built. Give the idea in full, in the user's words.",
+    "built. Begin with a short name for the project, then a colon, then the idea in full with every "
+    "detail the user gave: \"Habit tracker: a mobile app that ...\". The first words become the "
+    "project's title.",
 }
 CHAT_TOOLS = [f"mcp__friday__start_{mode}" for mode in CHAT_STARTS]
 
