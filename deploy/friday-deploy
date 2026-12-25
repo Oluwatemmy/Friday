@@ -180,5 +180,6 @@ fi
 
 # The commit's first line, and for a merge the pull request title under it.
 what="$(as_app git -C "$release" log -1 --format='%s%n%b' | grep -v '^$' | head -n 2 || true)"
-note "Deployed ${sha:0:7} and restarted.
+# SECONDS is bash's own count of seconds since this script started.
+note "Deployed ${sha:0:7} in $SECONDS s and restarted.
 $what$by_hand"

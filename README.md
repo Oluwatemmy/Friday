@@ -198,7 +198,7 @@ Two things behave differently inside the sandbox:
 2. Waits up to 20 minutes while a job is running, because a restart cuts a job off. If it is still running, the deploy fails and can be re-run from the Actions tab.
 3. Points `/home/friday/current` at the new release and restarts the service.
 4. If the bot is not still running 20 seconds later, it points the link back, restarts again and fails the deploy.
-5. Leaves the outcome in a small file in the data folder. Within a minute the bot sends it to you on Telegram: which commit was deployed, or why the deploy failed, and whether the service file or the deploy script now needs installing by hand.
+5. Leaves the outcome in a small file in the data folder. Within a minute the bot sends it to you on Telegram: which commit was deployed and how long it took, or why the deploy failed, and whether the service file or the deploy script now needs installing by hand.
 
 `.env`, the database, the log and the workspace live in `/home/friday/friday` (set by `FRIDAY_DATA` in the service file), so a deploy never touches them.
 
