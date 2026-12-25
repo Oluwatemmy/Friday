@@ -109,11 +109,9 @@ and Linux less, so explain each step plainly: what it does and what to expect.
 ## Not yet proven
 
 - The rollback after an unhealthy restart.
-- A build whose plan has two repositories.
 - The fix job against real review comments.
 - Pull request watching against real GitHub: a message for a new comment and for a failed check,
   with the server's fine-grained token.
 - `service.ps1 install` on a clean Windows machine.
-- The conversation against the real agent: an answer, a job started from it, and `/new`.
 
 Remove a line from this list in the pull request that proves it.

@@ -507,6 +507,24 @@ def test_pull_requests_are_watched_without_reading_their_text():
         bot.gh_json = real
 
 
+def test_status_message_says_what_is_happening_in_words():
+    cwd = "/home/friday/friday/workspace/5-notes"
+    said = agent.describe("Bash", {"command": f"set -e\ncd {cwd}\n\ngit init -q\na\nb\nc", "description": "Create the repositories"}, cwd)
+    assert said == "Create the repositories\nset -e\ncd .\ngit init -q\na\n..."
+    assert agent.describe("Bash", {"command": "ls"}) == "Running a command\nls"
+    assert agent.describe("Read", {"file_path": f"{cwd}/notes-api/app/main.py"}, cwd) == "Reading notes-api/app/main.py"
+    assert agent.describe("WebSearch", {"query": "gym  workout\napps"}) == "Searching the web for gym workout apps"
+    assert agent.describe("Glob", {"pattern": "**/*"}) == "Looking through the files"
+    assert agent.describe("mcp__friday__start_research", {"text": "x"}) == "Starting a job"
+    assert agent.describe("Mystery", {}) == "Mystery"
+
+    # The bot shows the step as text and the command as code, and nothing in either can break the HTML.
+    got = bot.status_text("Notes <app>", "Building", "Create the repositories\ngit init && echo <b>")
+    assert got == ("<b>Notes &lt;app&gt;</b>\nBuilding\nCreate the repositories\n"
+                   "<pre>git init &amp;&amp; echo &lt;b&gt;</pre>")
+    assert bot.status_text("Notes", "Research done") == "<b>Notes</b>\nResearch done"
+
+
 def test_agent_markdown_becomes_telegram_formatting():
     got = bot.to_html("- **History:** stripped `Co-Authored-By` from <main> & [PR](https://github.com/a/b/pull/1)")
     assert got == ('- <b>History:</b> stripped <code>Co-Authored-By</code> from &lt;main&gt; &amp; '
@@ -534,7 +552,7 @@ def test_conversation_has_no_shell_and_starts_only_research_and_plan():
             assert "Bash" not in tools["tools"] + tools["allowed_tools"], mode
     assert agent.CHAT_TOOLS == ["mcp__friday__start_research", "mcp__friday__start_plan"]
     import prompts
-    assert "your name is Friday" in prompts.CHAT  # it answers as Friday, not as the model behind it
+    assert 'the answer is "Friday"' in prompts.CHAT  # it answers as Friday, not as the model behind it
     server = agent.chat_server(None)
     assert agent.agent_options(str(config.ROOT), "chat", chat_tools=server).mcp_servers == {"friday": server}
     for mode in agent.MODES:  # no stage but the conversation gets the tools, even if handed them
@@ -565,6 +583,11 @@ def test_conversation_has_no_shell_and_starts_only_research_and_plan():
         made.append(project["workdir"])
         assert project["title"] == "invoicing tools" and project["stage"] == "research" and len(started) == 1
         assert said.startswith("Started") and db.get_active(5)["id"] == new_id  # the new project is open
+        # With a title from the conversation, that names the project and the text is only the prompt.
+        said = asyncio.run(bot.start_from_chat(context, 5, "research", "research tools for gym workouts", " Gym workout tools "))
+        (named,) = {p["id"] for p in db.list_for(5)} - before - {new_id}
+        made.append(db.get(named)["workdir"])
+        assert db.get(named)["title"] == "Gym workout tools" and '"Gym workout tools"' in said
     finally:
         bot.RUNNING.clear()
         for path in made:
