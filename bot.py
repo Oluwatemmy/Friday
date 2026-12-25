@@ -160,6 +160,112 @@ def not_private(prs: str) -> list[str]:
     return [repo for repo in repos if repo_visibility(repo) != "PRIVATE"]
 
 
+# --- watching pull requests -----------------------------------------------
+
+
+def gh_json(path: str):
+    """One read from the GitHub API, or None when it fails."""
+    try:
+        done = subprocess.run(["gh", "api", path], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        return json.loads(done.stdout) if done.returncode == 0 else None
+    except (OSError, ValueError):
+        return None
+
+
+FAILED = ("failure", "timed_out", "startup_failure")
+
+
+def pr_state(url: str) -> dict | None:
+    """What matters about a pull request right now, or None when it cannot be read.
+
+    Only numbers and a commit id are taken from GitHub, never the text of a comment: what
+    this returns ends up in a message, and a stranger can write comments on a public repository.
+    """
+    match = PR_URL.fullmatch(url)
+    if not match:
+        return None
+    repo, number = match[1], url.rsplit("/", 1)[1]
+    pull = gh_json(f"repos/{repo}/pulls/{number}")
+    try:
+        if pull["state"] != "open":
+            return {"open": False}
+        sha = pull["head"]["sha"]
+        count = int(pull["comments"]) + int(pull["review_comments"])
+    except (TypeError, KeyError, ValueError):
+        return None
+    reviews = gh_json(f"repos/{repo}/pulls/{number}/reviews?per_page=100")
+    runs = gh_json(f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100")
+    runs = runs.get("workflow_runs", []) if isinstance(runs, dict) else []
+    return {
+        "open": True,
+        "sha": sha,
+        "n": count + (len(reviews) if isinstance(reviews, list) else 0),
+        "failed": any(isinstance(run, dict) and run.get("conclusion") in FAILED for run in runs),
+    }
+
+
+def pr_news(seen: dict | None, now: dict) -> tuple[list[str], dict]:
+    """What is new on a pull request since it was last looked at, and what to remember.
+
+    Comments are news when there are more than last time; with nothing remembered, the count
+    is only noted. A failed check is news once per commit.
+    """
+    if not now["open"]:
+        return [], {"closed": True}  # merged or closed: never looked at again
+    seen = seen or {}
+    news = []
+    if seen.get("n") is not None and now["n"] > seen["n"]:
+        news.append("new review comments")
+    failed_sha = seen.get("failed_sha", "")
+    if now["failed"] and now["sha"] != failed_sha:
+        news.append("a failed check")
+        failed_sha = now["sha"]
+    return news, {"n": now["n"], "failed_sha": failed_sha}
+
+
+def forget_pr_counts(project_id: int) -> None:
+    """After a build or fix job, start counting comments afresh: the job may have written some itself."""
+    project = db.get(project_id)
+    if not project or not project["pr_seen"]:
+        return
+    seen = json.loads(project["pr_seen"])
+    for entry in seen.values():
+        entry.pop("n", None)
+    # ponytail: a comment made between the job ending and the next look is not announced.
+    # Take the count here, at the job's end, if that ever matters.
+    db.update(project_id, touch=False, pr_seen=json.dumps(seen))
+
+
+async def check_prs(bot) -> None:
+    """Tell the user about new review comments and failed checks on open pull requests.
+
+    It only tells. Fixing still starts with the user's own tap, and only on private repositories.
+    """
+    for project in db.with_prs():
+        if project["id"] in RUNNING:
+            continue
+        seen = json.loads(project["pr_seen"] or "{}")
+        lines = []
+        for url in project["prs"].split("\n"):
+            if seen.get(url, {}).get("closed"):
+                continue
+            now = await asyncio.to_thread(pr_state, url)
+            if now is None:
+                continue
+            news, seen[url] = pr_news(seen.get(url), now)
+            if news:
+                lines.append(f"{url}\n{' and '.join(news)}")
+        if json.dumps(seen) != (project["pr_seen"] or "{}"):
+            db.update(project["id"], touch=False, pr_seen=json.dumps(seen))
+        if lines and project["id"] not in RUNNING:
+            buttons = InlineKeyboardMarkup(
+                [[InlineKeyboardButton("Fix reviews and failing checks", callback_data=f"fix:{project['id']}")]]
+            )
+            await bot.send_message(
+                project["chat_id"], f"\"{project['title']}\" needs a look:\n\n" + "\n\n".join(lines), reply_markup=buttons
+            )
+
+
 # --- what to send back after each stage ---------------------------------
 
 
@@ -376,6 +482,8 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
         return
     finally:
         RUNNING.pop(project_id, None)
+        if mode == "build":
+            forget_pr_counts(project_id)
 
     fields = {"session_id": result.session_id, "last_summary": result.text}
     prs = sorted({match.group(0) for match in PR_URL.finditer(result.text)})
@@ -695,10 +803,14 @@ BACKGROUND: list[asyncio.Task] = []  # keeps the loop below from being garbage c
 
 async def background(app: Application) -> None:
     """Once a minute, do the small jobs that nobody asks for."""
+    minutes = 0
     while True:
         await asyncio.sleep(60)
+        minutes += 1
         try:
             await deploy_note(app.bot)
+            if config.PR_WATCH_MINUTES and minutes % config.PR_WATCH_MINUTES == 0:
+                await check_prs(app.bot)
         except Exception:  # one bad round must not end the loop
             log.exception("Background check failed")
 

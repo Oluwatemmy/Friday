@@ -28,7 +28,7 @@ _conn.execute(
 )
 # Columns added after the first version: add them to databases that already exist.
 _existing = {row["name"] for row in _conn.execute("PRAGMA table_info(projects)")}
-for _column in ("last_action", "last_summary", "prs", "updated_at", "status"):
+for _column in ("last_action", "last_summary", "prs", "updated_at", "status", "pr_seen"):
     if _column not in _existing:
         _conn.execute(f"ALTER TABLE projects ADD COLUMN {_column} TEXT")
 _conn.commit()
@@ -49,12 +49,10 @@ def get(project_id: int):
     return _conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
 
 
-def update(project_id: int, **fields) -> None:
-    sets = ", ".join(f"{k} = ?" for k in fields)
-    _conn.execute(
-        f"UPDATE projects SET {sets}, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-        (*fields.values(), project_id),
-    )
+def update(project_id: int, touch: bool = True, **fields) -> None:
+    """touch=False leaves "last activity" alone, for bookkeeping the user did not cause."""
+    sets = ", ".join(f"{k} = ?" for k in fields) + (", updated_at = CURRENT_TIMESTAMP" if touch else "")
+    _conn.execute(f"UPDATE projects SET {sets} WHERE id = ?", (*fields.values(), project_id))
     _conn.commit()
 
 
@@ -68,6 +66,11 @@ def list_for(chat_id: int):
     return _conn.execute(
         "SELECT * FROM projects WHERE chat_id = ? AND stage != 'chat' ORDER BY id DESC LIMIT 20", (chat_id,)
     ).fetchall()
+
+
+def with_prs():
+    """Built projects that have pull requests, for every chat."""
+    return _conn.execute("SELECT * FROM projects WHERE stage = 'build' AND prs IS NOT NULL AND prs != ''").fetchall()
 
 
 def get_chat(chat_id: int):

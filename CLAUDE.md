@@ -82,6 +82,7 @@ Each has a check in `test_friday.py`. Do not weaken one without the owner asking
   stated in every prompt.
 - With `SANDBOX=1` a build fails if the sandbox cannot start. It never runs unconfined.
 - The fix job runs only on repositories GitHub confirms are private.
+- Watching pull requests reads only counts and a commit id, never comment text, and starts no job.
 - Pull requests never reach the deploy key, and repository code never runs as root.
 
 ## Helping the owner on the server
@@ -110,6 +111,8 @@ and Linux less, so explain each step plainly: what it does and what to expect.
 - The rollback after an unhealthy restart.
 - A build whose plan has two repositories.
 - The fix job against real review comments.
+- Pull request watching against real GitHub: a message for a new comment and for a failed check,
+  with the server's fine-grained token.
 - `service.ps1 install` on a clean Windows machine.
 - The conversation against the real agent: an answer, a job started from it, and `/new`.
 

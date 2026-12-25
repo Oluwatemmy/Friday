@@ -34,6 +34,7 @@ flowchart LR
 - **Follow-ups in plain language.** While a project is open, any message you send continues it: "use Postgres instead", "fix the failing test". `/chat` takes you back to the conversation.
 - **Your skills come along.** Every skill and plugin skill installed in your Claude Code is available to the agent in each stage.
 - **Fixes its own pull requests.** One tap sends the agent back to address review comments and failing checks on the pull requests it opened.
+- **Watches its pull requests.** When a pull request it opened gets a new review comment or a failed check, it tells you, with the fix button attached.
 - **Runs in the background.** On Windows it can start at logon with no window and restart itself if it dies. On a Linux server it runs under systemd, with an optional sandbox for build commands.
 - **Several projects at once.** Each project keeps its own folder, stage and Claude session, and you switch between them from a menu.
 - **Readable replies.** The agent's bold text, code and links are shown as formatting in Telegram, not as raw symbols.
@@ -100,6 +101,7 @@ All settings live in `.env`.
 | `CHAT_MODEL` | No | `CLAUDE_MODEL` | Model for the conversation only, for example a faster one. Jobs keep `CLAUDE_MODEL` |
 | `MAX_TURNS` | No | `200` | Most agent turns allowed in one run |
 | `JOB_TIMEOUT_MINUTES` | No | `180` | A job is stopped after this many minutes. Reply to continue it |
+| `PR_WATCH_MINUTES` | No | `10` | How often the bot looks at the open pull requests it made, for new review comments and failed checks. `0` turns it off |
 | `MAX_CONCURRENT_JOBS` | No | `2` | How many projects may work at the same time. Progress reports and conversation replies are not counted |
 | `GH_TOKEN` | No | | A fine-grained GitHub token used instead of `gh auth login`. Meant for a server |
 | `GITHUB_OWNER` | No | | Create repositories under this organization instead of your personal account |
@@ -353,6 +355,7 @@ Project state (title, stage, status, session, folder, pull request links, last u
   - **Sandbox on** (Linux and macOS): the build stage's commands can write only inside the project folder and the package caches (`~/.cache`, `~/.npm`). They can reach only GitHub, PyPI, npm, nodejs.org and the hosts in `SANDBOX_EXTRA_DOMAINS`. They cannot read the bot's `.env`, database or log, or the Claude login, and they do not see the Claude token. If the sandbox cannot start, the job fails instead of running unconfined.
   - **Sandbox off** (the default, and always on Windows): the agent runs shell commands on your computer as you. The file tools are confined to the project folder, but shell commands are not: there it is an instruction, not an enforced limit. Run the bot on a machine and account you are comfortable with.
 - **Private by default.** Repositories are created private.
+- **Watching only counts.** When the bot looks at a pull request it reads the number of comments and whether a check failed, never the text of a comment, and it starts nothing by itself.
 - **Review fixes are private only.** The fix job acts on pull request comments with a shell available, so the bot refuses to start it unless GitHub confirms every repository involved is private. On a public repository a stranger's comment would otherwise become instructions to an agent on your computer.
 - **Nothing lands on main unreviewed.** Work goes to a branch with a pull request. Merging is up to you.
 - **Secrets stay local.** `.env`, the database and the workspace are excluded from Git.
@@ -361,7 +364,7 @@ Project state (title, stage, status, session, folder, pull request links, last u
 
 - Jobs do not survive a restart. When the bot starts again it tells you which projects were cut off, and a reply to the project continues it from its saved session.
 - The bot must be running on your computer to respond. There is no hosted mode. The background script is Windows only; on a Linux server use the systemd unit.
-- Review fixes start when you tap the button. The bot does not watch pull requests for new comments by itself.
+- The bot tells you about new review comments and failed checks, but a fix still starts with your tap. It looks every `PR_WATCH_MINUTES`, so the message can be that late, and a comment made in the few minutes after a fix job ends may go unannounced.
 - It is built for one person. There are no accounts, roles or shared projects.
 
 ## Troubleshooting
