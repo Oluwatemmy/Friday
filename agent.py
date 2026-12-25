@@ -43,7 +43,9 @@ MODES = {
     "plan": {"tools": READ_ONLY_TOOLS, "allowed_tools": READ_ONLY_TOOLS},
     "report": {"tools": ["Read", "Glob", "Grep"], "allowed_tools": ["Read", "Glob", "Grep"]},
     "build": {"tools": None, "allowed_tools": READ_ONLY_TOOLS + ["Bash", "Agent", "TodoWrite"]},
+    "deploy": {"tools": None, "allowed_tools": READ_ONLY_TOOLS + ["Bash", "Agent", "TodoWrite"]},
 }
+SHELL_MODES = ("build", "deploy")
 
 
 FILE_TOOLS = "Read|Write|Edit|NotebookEdit|Glob|Grep"
@@ -123,7 +125,46 @@ async def _attribution_guard(input_data, tool_use_id, context):
     }
 
 
-def sandbox_settings() -> dict | None:
+# The deploy stage holds tokens for whole hosting accounts, which cannot be narrowed to one
+# project. So the calls that destroy things are refused outright, whatever the prompt says.
+_HOSTING = r"(?:api\.render\.com|api\.supabase\.com|api\.vercel\.com)"
+_DESTROYS = re.compile(
+    r"\bDELETE\b[^\n]*" + _HOSTING + "|" + _HOSTING + r"[^\n]*\bDELETE\b"
+    r"|\bvercel(?:@\S+)?\s+(?:[^\n|;&]*\s)?(?:rm|remove|project\s+rm|project\s+remove)\b"
+    r"|\bsupabase\s+projects\s+delete\b",
+    re.I,
+)
+# A Render plan other than the free one, written into a call to Render's API.
+_PAID_PLAN = re.compile(r'"plan"\s*:\s*"(?!free")[^"]*"')
+
+
+def deploy_refusal(command: str) -> str | None:
+    """Why the deploy stage may not run this command, or None when it may.
+
+    A second line of defence behind the prompt, not a proof: it catches the plain forms of
+    deleting something on a hosting account and of asking Render for a paid plan.
+    """
+    if _DESTROYS.search(command):
+        return "Deleting things on a hosting account is not allowed here. Leave it and tell the user."
+    if "api.render.com" in command and _PAID_PLAN.search(command):
+        return "Only Render's free plan is allowed here. Use \"plan\": \"free\", or stop and tell the user."
+    return None
+
+
+async def _deploy_guard(input_data, tool_use_id, context):
+    reason = deploy_refusal(str(input_data.get("tool_input", {}).get("command") or ""))
+    if not reason:
+        return {}
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }
+    }
+
+
+def sandbox_settings(deploy: bool = False) -> dict | None:
     """Limits for the build stage's shell commands, or None when SANDBOX is off.
 
     Commands may write only inside the project folder (the sandbox's default) and the package
@@ -138,9 +179,13 @@ def sandbox_settings() -> dict | None:
         "enabled": True,
         "failIfUnavailable": True,
         "allowUnsandboxedCommands": False,
-        "network": {"allowedDomains": list(config.SANDBOX_DOMAINS), "strictAllowlist": True},
+        "network": {
+            "allowedDomains": config.SANDBOX_DOMAINS + (config.DEPLOY_DOMAINS if deploy else []),
+            "strictAllowlist": True,
+        },
         "filesystem": {
-            "allowWrite": [str(home / ".cache"), str(home / ".npm")],
+            "allowWrite": [str(home / ".cache"), str(home / ".npm")]
+            + ([str(home / ".local" / "share" / "com.vercel.cli")] if deploy else []),  # the Vercel CLI's own notes
             "denyRead": [
                 str(config.DATA_DIR / ".env"),
                 str(config.DB_PATH),
@@ -236,10 +281,12 @@ def agent_options(cwd: str, mode: str, resume: str | None = None, chat_tools=Non
         hooks={
             "PreToolUse": [
                 HookMatcher(matcher=FILE_TOOLS, hooks=[_path_guard(cwd)]),
-                HookMatcher(matcher="Bash", hooks=[_attribution_guard]),
+                HookMatcher(matcher="Bash", hooks=[_attribution_guard] + ([_deploy_guard] if mode == "deploy" else [])),
             ]
         },
-        sandbox=sandbox_settings() if mode == "build" else None,  # only the build stage has a shell
+        env=dict(config.DEPLOY_ENV) if mode == "deploy" else {},  # no other stage gets the hosting tokens
+        # Only these stages have a shell.
+        sandbox=sandbox_settings(deploy=mode == "deploy") if mode in SHELL_MODES else None,
         **MODES[mode],
     )
 

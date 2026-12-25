@@ -23,9 +23,9 @@ The local folder may still be called `buildbot`, the project's old name. The rep
 | `deploy/friday-deploy` | The deploy script. Runs on the server as root |
 | `.github/workflows/deploy.yml` | Tests on every pull request; on `main`, tests and then the deploy |
 
-A project moves through stages: research, plan, build, with report and fix as side jobs. Each
+A project moves through stages: research, plan, build, with report, fix and deploy as side jobs. Each
 stage is one agent run in the project's own folder under `workspace/`, resuming the same
-Claude session. Only the build and fix stages have a shell.
+Claude session. Only the build, fix and deploy jobs have a shell.
 
 The conversation is a hidden row in the same table with the stage `chat`. A plain message goes
 to the open project (the `active` table), or to the conversation when none is open. Its agent
@@ -83,6 +83,8 @@ Each has a check in `test_friday.py`. Do not weaken one without the owner asking
 - With `SANDBOX=1` a build fails if the sandbox cannot start. It never runs unconfined.
 - The fix job runs only on repositories GitHub confirms are private.
 - Watching pull requests reads only counts and a commit id, never comment text, and starts no job.
+- The hosting tokens are handed only to the deploy stage, which starts only from the user's tap.
+  That stage is refused the plain forms of deleting on a hosting account and of a paid Render plan.
 - Pull requests never reach the deploy key, and repository code never runs as root.
 
 ## Helping the owner on the server
@@ -113,5 +115,8 @@ and Linux less, so explain each step plainly: what it does and what to expect.
 - Pull request watching against real GitHub: a message for a new comment and for a failed check,
   with the server's fine-grained token.
 - `service.ps1 install` on a clean Windows machine.
+- The deploy stage, none of it: the Vercel command, Render's and Supabase's APIs, and the sandbox's
+  allowed hosts were all written from their documentation and have never run. Expect to adjust
+  the prompt in `prompts.DEPLOY` after the first real deploys.
 
 Remove a line from this list in the pull request that proves it.

@@ -200,7 +200,8 @@ def test_no_claude_attribution_is_enforced_in_every_stage():
         assert guards and agent._attribution_guard in guards[0].hooks, mode
     # The rule is stated in the system prompt and in the build and fix prompts.
     for text in (prompts.SYSTEM_APPEND, prompts.BUILD, prompts.build("acme"),
-                 prompts.FIX.format(prs="https://github.com/me/app/pull/1")):
+                 prompts.FIX.format(prs="https://github.com/me/app/pull/1"),
+                 prompts.DEPLOY.format(prs="https://github.com/me/app/pull/1", services="- Vercel: VERCEL_TOKEN")):
         assert "Co-Authored-By: Claude" in text and "Generated with Claude Code" in text
 
 
@@ -208,7 +209,8 @@ def test_prompts_forbid_force_pushing_unless_asked():
     import prompts
 
     for text in (prompts.SYSTEM_APPEND, prompts.BUILD, prompts.build("acme"),
-                 prompts.FIX.format(prs="https://github.com/me/app/pull/1")):
+                 prompts.FIX.format(prs="https://github.com/me/app/pull/1"),
+                 prompts.DEPLOY.format(prs="https://github.com/me/app/pull/1", services="- Vercel: VERCEL_TOKEN")):
         assert "Never force-push" in text and "explicitly asks" in text and "add a new commit" in text
 
 
@@ -535,6 +537,80 @@ def test_status_message_says_what_is_happening_in_words():
     assert bot.status_text("Notes", "Research done") == "<b>Notes</b>\nResearch done"
 
 
+def test_hosting_tokens_reach_only_the_deploy_stage():
+    import subprocess
+    import sys
+
+    # Like the bot token, they are taken out of the environment when the settings load.
+    code = ("import os, config; print(sorted(config.DEPLOY_ENV)); "
+            "print([k for k in config.DEPLOY_SERVICES if k in os.environ])")
+    env = dict(os.environ, VERCEL_TOKEN="v", RENDER_API_KEY="r", SUPABASE_ACCESS_TOKEN="", FRIDAY_DATA=tempfile.gettempdir())
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, cwd=config.ROOT)
+    assert out.stdout.split("\n")[:2] == ["['RENDER_API_KEY', 'VERCEL_TOKEN']", "[]"], out.stdout + out.stderr
+
+    old = config.DEPLOY_ENV, config.SANDBOX
+    config.DEPLOY_ENV, config.SANDBOX = {"VERCEL_TOKEN": "v"}, True
+    try:
+        for mode in agent.MODES:
+            options = agent.agent_options(str(config.ROOT), mode)
+            guards = [m for m in options.hooks["PreToolUse"] if m.matcher == "Bash"][0].hooks
+            if mode == "deploy":
+                assert options.env == {"VERCEL_TOKEN": "v"} and agent._deploy_guard in guards
+                assert "api.render.com" in options.sandbox["network"]["allowedDomains"]
+                assert options.sandbox["failIfUnavailable"] is True  # it is confined like a build
+            else:
+                assert options.env == {} and agent._deploy_guard not in guards, mode
+                if options.sandbox:  # a build cannot reach the hosting services at all
+                    assert "api.render.com" not in options.sandbox["network"]["allowedDomains"]
+
+        # The button appears only on a built project with a pull request, and only when a token is set.
+        pid = db.create(77, "Shop", "build")
+        db.update(pid, status="done", prs="https://github.com/me/shop/pull/1")
+        assert bot.can_deploy(db.get(pid))
+        labels = [b.text for row in bot.project_card(db.get(pid))[1].inline_keyboard for b in row]
+        assert "Deploy" in labels
+        planned = db.create(77, "Idea", "plan")
+        assert not bot.can_deploy(db.get(planned))
+        config.DEPLOY_ENV = {}
+        assert not bot.can_deploy(db.get(pid))
+        labels = [b.text for row in bot.project_card(db.get(pid))[1].inline_keyboard for b in row]
+        assert "Deploy" not in labels
+    finally:
+        config.DEPLOY_ENV, config.SANDBOX = old
+
+
+def test_deploy_stage_cannot_delete_or_buy():
+    import prompts
+
+    allowed = [
+        'curl -s https://api.render.com/v1/owners -H "Authorization: Bearer $RENDER_API_KEY"',
+        """curl -X POST https://api.render.com/v1/services -d '{"plan": "free"}'""",
+        "npx --yes vercel@latest deploy --prod --yes --project notes-web --create-if-missing",
+        "git rm old.txt && rm -rf node_modules",
+        "curl -X DELETE http://localhost:8000/notes/1",  # the project's own API, not a hosting account
+    ]
+    refused = [
+        "curl -X DELETE https://api.render.com/v1/services/srv-1",
+        "curl https://api.supabase.com/v1/projects/abc -X DELETE",
+        "curl --request delete https://api.vercel.com/v9/projects/x",
+        "npx vercel@latest remove notes-web --yes",
+        "vercel rm notes-web",
+        "vercel project rm notes-web",
+        "supabase projects delete abc",
+        """curl -X POST https://api.render.com/v1/services -d '{"plan":"starter"}'""",
+    ]
+    for command in allowed:
+        assert agent.deploy_refusal(command) is None, command
+    for command in refused:
+        assert agent.deploy_refusal(command), command
+
+    text = prompts.DEPLOY.format(prs="https://github.com/me/app/pull/1", services="- Vercel: VERCEL_TOKEN")
+    text = " ".join(text.split())
+    for rule in ("Free plans only", "Do not delete anything at all", "Never push to main",
+                 "never put one in your final message"):
+        assert rule in text, rule
+
+
 def test_agent_markdown_becomes_telegram_formatting():
     got = bot.to_html("- **History:** stripped `Co-Authored-By` from <main> & [PR](https://github.com/a/b/pull/1)")
     assert got == ('- <b>History:</b> stripped <code>Co-Authored-By</code> from &lt;main&gt; &amp; '
@@ -556,9 +632,9 @@ def test_conversation_has_no_shell_and_starts_only_research_and_plan():
     import shutil
     from types import SimpleNamespace
 
-    # Only the build stage has a shell. The conversation reads web pages, like research does.
+    # Only building and deploying have a shell. The conversation reads web pages, like research does.
     for mode, tools in agent.MODES.items():
-        if mode != "build":
+        if mode not in agent.SHELL_MODES:
             assert "Bash" not in tools["tools"] + tools["allowed_tools"], mode
     assert agent.CHAT_TOOLS == ["mcp__friday__start_research", "mcp__friday__start_plan"]
     import prompts

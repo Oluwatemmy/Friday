@@ -60,7 +60,8 @@ COMMANDS = [
 ]
 
 STAGE_LABEL = {"research": "researched", "plan": "planned", "build": "built"}
-DOING = {"research": "Researching", "plan": "Planning", "build": "Building", "report": "Writing a report"}
+DOING = {"research": "Researching", "plan": "Planning", "build": "Building", "report": "Writing a report",
+         "deploy": "Deploying"}
 
 HELP = (
     "Just write to me. I answer, search the web and remember the conversation. "
@@ -302,12 +303,12 @@ async def after_plan(bot, chat_id: int, project, result: AgentResult) -> None:
 
 
 async def after_build(bot, chat_id: int, project, result: AgentResult) -> None:
-    buttons = None
+    rows = []
     if can_fix(project):
-        buttons = InlineKeyboardMarkup(
-            [[InlineKeyboardButton("Fix reviews and failing checks", callback_data=f"fix:{project['id']}")]]
-        )
-    await send_long(bot, chat_id, result.text, reply_markup=buttons)
+        rows.append([InlineKeyboardButton("Fix reviews and failing checks", callback_data=f"fix:{project['id']}")])
+    if can_deploy(project):
+        rows.append([InlineKeyboardButton("Deploy", callback_data=f"deploy:{project['id']}")])
+    await send_long(bot, chat_id, result.text, reply_markup=InlineKeyboardMarkup(rows) if rows else None)
 
 
 async def after_chat(bot, chat_id: int, project, result: AgentResult) -> None:
@@ -315,6 +316,7 @@ async def after_chat(bot, chat_id: int, project, result: AgentResult) -> None:
 
 
 AFTER = {"research": after_research, "plan": after_plan, "build": after_build, "report": after_build,
+         "deploy": after_build,
          "chat": after_chat}
 
 
@@ -341,6 +343,11 @@ def can_build(project) -> bool:
 def can_fix(project) -> bool:
     """A built project with pull requests can be sent back to deal with reviews and checks."""
     return bool(project["prs"]) and project["stage"] == "build" and project["id"] not in RUNNING
+
+
+def can_deploy(project) -> bool:
+    """A built project with pull requests can be deployed, once at least one hosting token is set."""
+    return bool(config.DEPLOY_ENV) and can_fix(project)
 
 
 def projects_menu(chat_id: int):
@@ -376,6 +383,8 @@ def project_card(project):
         rows.append([InlineKeyboardButton("Approve and build", callback_data=f"build:{pid}")])
     if can_fix(project):
         rows.append([InlineKeyboardButton("Fix reviews and failing checks", callback_data=f"fix:{pid}")])
+    if can_deploy(project):
+        rows.append([InlineKeyboardButton("Deploy", callback_data=f"deploy:{pid}")])
     rows.append(
         [
             InlineKeyboardButton("Files", callback_data=f"files:{pid}"),
@@ -545,13 +554,14 @@ async def start_stage(context, chat_id: int, project_id: int, mode: str, prompt:
             "Wait for one to finish, or send /stop to stop one, then try again.",
         )
         return False
-    if mode == "build" and (problem := gh_problem()):
+    if mode in ("build", "deploy") and (problem := gh_problem()):
         await context.bot.send_message(chat_id, problem)
         return False
     if mode not in LIGHT:
         # The stage moves when the job starts, so a follow-up after a failed build still
         # runs as a build. Whether it finished is kept separately in status.
-        db.update(project_id, stage=mode, status="running")
+        # A deploy is a job on a built project, as a fix is: the project stays at the build stage.
+        db.update(project_id, stage="build" if mode == "deploy" else mode, status="running")
     RUNNING[project_id] = context.application.create_task(
         run_stage(context.application, chat_id, project_id, mode, prompt)
     )
@@ -800,6 +810,18 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             )
             return
         await start_stage(context, chat_id, project["id"], "build", prompts.FIX.format(prs=project["prs"]))
+    elif action == "deploy":
+        if not can_deploy(project):
+            await context.bot.send_message(
+                chat_id,
+                "This project cannot be deployed right now: it needs a finished build with a pull request, "
+                "and at least one of VERCEL_TOKEN, RENDER_API_KEY and SUPABASE_ACCESS_TOKEN set in .env.",
+            )
+            return
+        services = "\n".join(f"- {config.DEPLOY_SERVICES[name]}: {name}" for name in config.DEPLOY_ENV)
+        await start_stage(
+            context, chat_id, project["id"], "deploy", prompts.DEPLOY.format(prs=project["prs"], services=services)
+        )
 
 
 async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
