@@ -170,16 +170,22 @@ by_hand=""
 if ! cmp -s "$release/deploy/friday.service" "/etc/systemd/system/$SERVICE.service"; then
     say "NOTE: deploy/friday.service differs from the installed service file. Review and install it by hand."
     by_hand="$by_hand
-The service file changed: install it by hand on the server."
+Needs you: the service file changed. Install it by hand on the server."
 fi
 if ! cmp -s "$release/deploy/friday-deploy" "$0"; then
     say "NOTE: deploy/friday-deploy differs from this installed script. Review and install it by hand."
     by_hand="$by_hand
-The deploy script changed: install it by hand on the server."
+Needs you: the deploy script changed. Install it by hand on the server."
 fi
 
-# The commit's first line, and for a merge the pull request title under it.
-what="$(as_app git -C "$release" log -1 --format='%s%n%b' | grep -v '^$' | head -n 2 || true)"
-# SECONDS is bash's own count of seconds since this script started.
-note "Deployed ${sha:0:7} in $SECONDS s and restarted.
+# What was deployed: the commit's first line, or for a merge the pull request's title and number.
+what="$(as_app git -C "$release" log -1 --format='%s' || true)"
+if [[ "$what" =~ ^Merge\ pull\ request\ (#[0-9]+) ]]; then
+    number="${BASH_REMATCH[1]}"
+    title="$(as_app git -C "$release" log -1 --format='%b' | grep -v '^$' | head -n 1 || true)"
+    what="${title:-$what} ($number)"
+fi
+# The first line is the headline, which the bot shows in bold. SECONDS is bash's own count
+# of seconds since this script started.
+note "Deployed ${sha:0:7} in $SECONDS s
 $what$by_hand"
