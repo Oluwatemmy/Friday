@@ -406,7 +406,7 @@ def test_deploy_script_and_workflow_keep_their_safety_properties():
     assert "contents: read" in workflow
 
 
-def test_deploy_note_is_sent_once_as_plain_text():
+def test_deploy_note_is_sent_once_and_cannot_add_formatting():
     import asyncio
 
     class Bot:
@@ -421,12 +421,22 @@ def test_deploy_note_is_sent_once_as_plain_text():
         try:
             asyncio.run(bot.deploy_note(Bot()))  # no file: nothing happens
             assert Bot.sent == []
-            (Path(tmp) / "deploy-note").write_text("Deployed abc1234 and restarted.\n**Fix** <b>\n", encoding="utf-8")
+            (Path(tmp) / "deploy-note").write_text("Deployed abc1234 in 41 s\n**Fix** <b> (#7)\n", encoding="utf-8")
             asyncio.run(bot.deploy_note(Bot()))
             asyncio.run(bot.deploy_note(Bot()))  # the file is gone, so it is not sent twice
         finally:
             config.DATA_DIR, config.ALLOWED_USER_ID = old
-    assert Bot.sent == [(4242, "Deployed abc1234 and restarted.\n**Fix** <b>", {})]
+    # The headline is bold. The commit message under it is shown as written, never read as formatting.
+    assert Bot.sent == [(4242, "\u2705 <b>Deployed abc1234 in 41 s</b>\n**Fix** &lt;b&gt; (#7)", {"parse_mode": "HTML"})]
+    Bot.sent.clear()
+    with tempfile.TemporaryDirectory() as tmp:
+        config.DATA_DIR = Path(tmp)
+        try:
+            (Path(tmp) / "deploy-note").write_text("Deploy of abc1234 failed: the tests did not pass.", encoding="utf-8")
+            asyncio.run(bot.deploy_note(Bot()))
+        finally:
+            config.DATA_DIR = old[0]
+    assert Bot.sent[0][1] == "\u26a0\ufe0f <b>Deploy of abc1234 failed: the tests did not pass.</b>"
 
 
 def test_pull_request_news_is_told_once():

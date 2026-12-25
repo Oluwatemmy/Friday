@@ -819,8 +819,15 @@ async def deploy_note(bot) -> None:
         return
     text = path.read_text(encoding="utf-8", errors="replace").strip()[:1500]
     path.unlink()
-    if text:
-        await bot.send_message(config.ALLOWED_USER_ID, text)  # plain text: it quotes a commit message
+    if not text:
+        return
+    # The first line is the headline. The rest quotes a commit message, so it is shown exactly as written.
+    headline, _, rest = text.partition("\n")
+    mark = "\u2705" if headline.startswith("Deployed") else "\u26a0\ufe0f"
+    shown = f"{mark} <b>{html.escape(headline, quote=False)}</b>"
+    if rest:
+        shown += "\n" + html.escape(rest, quote=False)
+    await bot.send_message(config.ALLOWED_USER_ID, shown, parse_mode="HTML")
 
 
 BACKGROUND: list[asyncio.Task] = []  # keeps the loop below from being garbage collected
