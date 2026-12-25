@@ -28,6 +28,22 @@ _load_env_file()
 # Taken out of the environment so the agent's shell commands do not inherit it.
 TELEGRAM_BOT_TOKEN = os.environ.pop("TELEGRAM_BOT_TOKEN", "")
 ALLOWED_USER_ID = int(os.environ.get("ALLOWED_USER_ID") or 0)
+
+# Optional: where the Deploy button may put a built project. Each service is used only when its
+# token is set. Like the bot token, they are taken out of the environment: only the deploy
+# stage is handed them (see agent_options), so no build, fix or research run ever holds them.
+DEPLOY_SERVICES = {  # token name -> what it is for, in the words the deploy prompt uses
+    "VERCEL_TOKEN": "Vercel, for a frontend or static site",
+    "RENDER_API_KEY": "Render, for a backend or other server",
+    "SUPABASE_ACCESS_TOKEN": "Supabase, for a Postgres database",
+}
+DEPLOY_ENV = {name: value for name in DEPLOY_SERVICES if (value := os.environ.pop(name, ""))}
+# Extra hosts the deploy stage's sandboxed commands may reach, on top of SANDBOX_DOMAINS.
+DEPLOY_DOMAINS = [
+    "vercel.com", "*.vercel.com", "*.vercel.app",
+    "api.render.com", "*.onrender.com",
+    "api.supabase.com", "*.supabase.co", "*.supabase.com",
+]
 CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL") or None
 # Optional: a different (usually faster) model for the conversation. Jobs keep CLAUDE_MODEL.
 CHAT_MODEL = os.environ.get("CHAT_MODEL") or CLAUDE_MODEL

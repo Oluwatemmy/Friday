@@ -34,6 +34,7 @@ flowchart LR
 - **Follow-ups in plain language.** While a project is open, any message you send continues it: "use Postgres instead", "fix the failing test". `/chat` takes you back to the conversation.
 - **Your skills come along.** Every skill and plugin skill installed in your Claude Code is available to the agent in each stage.
 - **Fixes its own pull requests.** One tap sends the agent back to address review comments and failing checks on the pull requests it opened.
+- **Deploys what it built.** One tap puts a built project online, on free plans, and sends you the links: the database on Supabase, the backend on Render, the frontend on Vercel.
 - **Watches its pull requests.** When a pull request it opened gets a new review comment or a failed check, it tells you, with the fix button attached.
 - **Runs in the background.** On Windows it can start at logon with no window and restart itself if it dies. On a Linux server it runs under systemd, with an optional sandbox for build commands.
 - **Several projects at once.** Each project keeps its own folder, stage and Claude session, and you switch between them from a menu.
@@ -105,6 +106,9 @@ All settings live in `.env`.
 | `MAX_CONCURRENT_JOBS` | No | `2` | How many projects may work at the same time. Progress reports and conversation replies are not counted |
 | `GH_TOKEN` | No | | A fine-grained GitHub token used instead of `gh auth login`. Meant for a server |
 | `GITHUB_OWNER` | No | | Create repositories under this organization instead of your personal account |
+| `VERCEL_TOKEN` | No | | Lets the **Deploy** button put frontends on Vercel. See [Deploying a project](#deploying-a-project) |
+| `RENDER_API_KEY` | No | | Lets it put backends on Render |
+| `SUPABASE_ACCESS_TOKEN` | No | | Lets it create Postgres databases on Supabase |
 | `FRIDAY_DATA` | No | the code folder | Where `.env`, the database, the log and the workspace live. Set in the service file on a server, not in `.env` |
 | `SANDBOX` | No | off | Linux and macOS only. Set to `1` to confine the build stage's shell commands. See [Safety](#safety) |
 | `SANDBOX_EXTRA_DOMAINS` | No | | Extra hosts sandboxed commands may reach, separated by spaces or commas |
@@ -293,6 +297,37 @@ Each reply is a full agent run, so expect a few seconds before it answers. One r
 6. Left review comments, or a check failed? Tap **Fix reviews and failing checks** and the agent pushes fixes to the same branch.
 7. Merge when you are happy.
 
+### Deploying a project
+
+Once a project is built, **Deploy** puts it online so you can try it before you merge. The button appears when at least one of the three tokens below is set, and each service is used only if its token is set.
+
+| Service | Used for | Token | Where to make it |
+|---|---|---|---|
+| Vercel | A frontend or static site | `VERCEL_TOKEN` | vercel.com, Account Settings, Tokens |
+| Render | A backend or other server | `RENDER_API_KEY` | Render dashboard, Account Settings, API Keys |
+| Supabase | A Postgres database | `SUPABASE_ACCESS_TOKEN` | supabase.com dashboard, Account, Access Tokens |
+
+Put each token in `.env` and restart the bot. Two more things are needed once:
+
+- **Render must be able to read your repositories.** In the Render dashboard, connect GitHub and give Render's GitHub App access to the account or organization the repositories are created under. Without it Render cannot fetch a private repository, and the deploy will stop and say so.
+- **Node.js on the machine running the bot.** The Vercel command-line tool is run with `npx`.
+
+What a deploy does:
+
+1. Works out what the project needs: a database, a backend, a frontend, or any mix.
+2. Creates them in that order, because the backend needs the database's address and the frontend needs the backend's.
+3. Deploys the pull request's branch while it is open, and `main` once it is merged.
+4. Checks that each address answers and that the frontend reaches the backend.
+5. Writes `DEPLOY.md` in the project folder with what it created, so the next deploy updates those and does not create copies.
+6. Sends you each link.
+
+Things to know:
+
+- **Free plans only.** A free Render service sleeps after a while without visitors, so the first visit takes about a minute. Free plans limit how many projects you can have; when a limit is reached the deploy stops for that part and tells you.
+- **The Vercel link is the project's main address.** The Vercel project is created only for this, and Vercel always treats the first deploy of a new project as production. That also means the link opens without logging in.
+- **Deploying again** takes another tap. A plain follow-up message never deploys.
+- **Nothing is deleted for you.** To take a project offline, remove it in each service's own dashboard.
+
 ### The projects menu
 
 `/projects` lists your 20 most recent projects with their status. Tapping one opens it, so your messages go to it, and shows:
@@ -302,6 +337,7 @@ Each reply is a full agent run, so expect a few seconds before it answers. One r
 - its pull request links and the last update
 - **Stop**: shown while a job is running
 - **Progress report**: what is finished, what is left and the recommended next step
+- **Deploy**: shown once the project has pull requests and a hosting token is set. See [Deploying a project](#deploying-a-project)
 - **Fix reviews and failing checks**: shown once the project has pull requests. The agent reads the review comments and check results, fixes them on the pull request's branch and pushes. It never merges, and it only runs on private repositories
 - **Files**: sends `research.md` and `PLAN.md` and shows the project folder path on the machine running Friday
 - **Remove**: takes the project off the list. Its files and GitHub repositories stay
@@ -355,6 +391,8 @@ Project state (title, stage, status, session, folder, pull request links, last u
   - **Sandbox on** (Linux and macOS): the build stage's commands can write only inside the project folder and the package caches (`~/.cache`, `~/.npm`). They can reach only GitHub, PyPI, npm, nodejs.org and the hosts in `SANDBOX_EXTRA_DOMAINS`. They cannot read the bot's `.env`, database or log, or the Claude login, and they do not see the Claude token. If the sandbox cannot start, the job fails instead of running unconfined.
   - **Sandbox off** (the default, and always on Windows): the agent runs shell commands on your computer as you. The file tools are confined to the project folder, but shell commands are not: there it is an instruction, not an enforced limit. Run the bot on a machine and account you are comfortable with.
 - **Private by default.** Repositories are created private.
+- **Deploy tokens stay out of builds.** The Vercel, Render and Supabase tokens are removed from the environment when the bot starts and are handed only to a deploy job, which starts only from your tap on **Deploy**. A build, a fix or a research run never holds them, and with the sandbox on a build cannot reach those services at all.
+- **A deploy cannot delete or buy.** These tokens cover a whole account and cannot be narrowed to one project. So the deploy job is told to use free plans and to touch only what it created, and the plain forms of deleting something on a hosting account or asking Render for a paid plan are refused before they run. That check is a second layer, not a guarantee: keep no payment method on accounts you do not want charged.
 - **Watching only counts.** When the bot looks at a pull request it reads the number of comments and whether a check failed, never the text of a comment, and it starts nothing by itself.
 - **Review fixes are private only.** The fix job acts on pull request comments with a shell available, so the bot refuses to start it unless GitHub confirms every repository involved is private. On a public repository a stranger's comment would otherwise become instructions to an agent on your computer.
 - **Nothing lands on main unreviewed.** Work goes to a branch with a pull request. Merging is up to you.
@@ -384,6 +422,8 @@ Project state (title, stage, status, session, folder, pull request links, last u
 | `Not started. These repositories are not private` | The fix button only works on private repositories. Make the repository private, or reply to the project with what to fix |
 | `This project is already working` | Wait for it to finish, or send `/stop` first |
 | Status `build made no pull request` | The build ended without opening a pull request, so it is not counted as built. Reply to the project to continue it |
+| No **Deploy** button | Set at least one of `VERCEL_TOKEN`, `RENDER_API_KEY` and `SUPABASE_ACCESS_TOKEN` in `.env` and restart. The project also needs a finished build with a pull request |
+| A deploy says Render cannot read the repository | Give Render's GitHub App access to the repositories' owner. See [Deploying a project](#deploying-a-project) |
 | `apply-seccomp: ... Permission denied` in a build on Ubuntu | See [Ubuntu 24.04 and later](#ubuntu-2404-and-later-let-the-sandbox-start) |
 | No idea buttons after research | The agent did not write a usable `ideas.json`. Reply asking it to write the file again |
 | Runs are charged to the API | Remove `ANTHROPIC_API_KEY` from your environment |
