@@ -27,13 +27,12 @@ READ_ONLY_TOOLS = ["WebSearch", "WebFetch", "Read", "Write", "Edit", "Glob", "Gr
 # It reads web pages, so it must never be able to approve a plan, build, or write to a project.
 CHAT_STARTS = {
     "research": "Start a research job: thorough web research on a topic that ends in software project "
-    "ideas the user picks from. Give the topic alone, without the request around it: for \"research "
-    "tools for freelance invoicing and suggest projects\" give \"tools for freelance invoicing\". Keep "
-    "every detail the user gave about the topic. The first words become the project's title.",
+    "ideas the user picks from. In text give the topic with every detail the user gave about it. In "
+    "title give a name of two to five words for the project, without words like \"research\": for "
+    "\"research tools for freelance invoicing and suggest projects\" the title is \"Freelance invoicing tools\".",
     "plan": "Start a planning job for a software project the user has described and wants planned or "
-    "built. Begin with a short name for the project, then a colon, then the idea in full with every "
-    "detail the user gave: \"Habit tracker: a mobile app that ...\". The first words become the "
-    "project's title.",
+    "built. In text give the idea in full with every detail the user gave. In title give a name of "
+    "two to five words for the project, such as \"Habit tracker\".",
 }
 CHAT_TOOLS = [f"mcp__friday__start_{mode}" for mode in CHAT_STARTS]
 
@@ -160,28 +159,62 @@ class AgentResult:
     is_error: bool
 
 
-def _describe(block: ToolUseBlock) -> str:
-    detail = (
-        block.input.get("command")
-        or block.input.get("file_path")
-        or block.input.get("query")
-        or block.input.get("url")
-        or block.input.get("pattern")
-        or ""
-    )
-    return f"{block.name}: {str(detail)[:150]}".strip(": ")
+DOING = {
+    "Read": "Reading", "Write": "Writing", "Edit": "Editing", "NotebookEdit": "Editing",
+    "Grep": "Searching the files for", "WebSearch": "Searching the web for", "WebFetch": "Reading",
+    "Skill": "Using the skill",
+}
+DOING_PLAIN = {
+    "Glob": "Looking through the files",
+    "Agent": "Handing part of the work to a helper",
+    "TodoWrite": "Updating the task list",
+}
 
 
-def chat_server(start: Callable[[str, str], Awaitable[str]]):
+def describe(name: str, tool_input: dict, cwd: str = "") -> str:
+    """One tool call in words, for the status message.
+
+    The first line says what is happening. For a shell command the command follows on the
+    lines after it, which the bot shows as code. The project folder is written as a dot.
+    """
+
+    def tidy(value, limit: int = 90) -> str:
+        text = str(value or "")
+        if cwd:
+            text = text.replace(cwd, ".")
+        text = " ".join(text.split())
+        return text if len(text) <= limit else text[: limit - 3] + "..."
+
+    if name == "Bash":
+        command = str(tool_input.get("command") or "")
+        if cwd:
+            command = command.replace(cwd, ".")
+        lines = [tidy(line, 70) for line in command.splitlines() if line.strip()]
+        shown = lines[:4] + (["..."] if len(lines) > 4 else [])
+        return "\n".join([tidy(tool_input.get("description")) or "Running a command"] + shown)
+    if name in DOING_PLAIN:
+        return DOING_PLAIN[name]
+    if name in DOING:
+        detail = next((tool_input[key] for key in ("file_path", "notebook_path", "query", "url", "pattern", "skill")
+                       if tool_input.get(key)), "")
+        detail = tidy(detail)
+        return f"{DOING[name]} {detail.removeprefix('./')}".strip()
+    if name.startswith("mcp__friday__start_"):
+        return "Starting a job"
+    return name
+
+
+def chat_server(start: Callable[[str, str, str], Awaitable[str]]):
     """The conversation's own tools, run inside the bot: start_research and start_plan.
 
-    start(mode, text) starts the job and returns what to tell the agent about it.
+    start(mode, text, title) starts the job and returns what to tell the agent about it.
     """
 
     def starter(mode: str):
-        @tool(f"start_{mode}", CHAT_STARTS[mode], {"text": str})
+        @tool(f"start_{mode}", CHAT_STARTS[mode], {"text": str, "title": str})
         async def run(args):
-            return {"content": [{"type": "text", "text": await start(mode, str(args.get("text") or ""))}]}
+            said = await start(mode, str(args.get("text") or ""), str(args.get("title") or ""))
+            return {"content": [{"type": "text", "text": said}]}
 
         return run
 
@@ -239,7 +272,7 @@ async def run_agent(
                 if isinstance(block, TextBlock) and block.text.strip():
                     last_text = block.text
                 elif isinstance(block, ToolUseBlock) and on_progress:
-                    await on_progress(_describe(block))
+                    await on_progress(describe(block.name, block.input, cwd))
         elif isinstance(message, ResultMessage):
             session_id = message.session_id or session_id
             if message.is_error:

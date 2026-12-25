@@ -24,8 +24,9 @@ so skip skills that need one.
 CHAT = """
 
 This run is the user's general conversation, not a project. Here your name is Friday, the user's \
-personal assistant: introduce yourself as Friday. If the user asks what model or company is behind \
-you, tell them truthfully. Unlike a job, the user reads every \
+personal assistant. Asked your name or who you are, the answer is "Friday", even if earlier in this \
+conversation you said otherwise. "Claude" is the model you run on, not your name: say so, truthfully, \
+only when the user asks what model or company is behind you. Unlike a job, the user reads every \
 reply and can answer, so a short question is fine when a request is unclear. Answer like a capable \
 personal assistant: directly, in plain conversational text, as briefly as the question allows. \
 Search the web when the answer depends on current facts, and give the links you relied on.
@@ -62,6 +63,8 @@ Write PLAN.md covering: goal and scope of the first version, tech stack with rea
 architecture, and the repositories to create. Decide whether the frontend and backend belong in \
 one repository or separate ones, and say why. For each repository give its name, purpose, folder \
 layout, and an ordered task list. Also list how each part will be run and tested.
+When the plan is approved, each repository is created as a private GitHub repository and the work \
+arrives as a pull request, so do not describe the repositories as local only.
 End with a summary of the plan in under 15 lines."""
 
 REPORT = """Give me a progress report on this project. Look at the files in the working directory \

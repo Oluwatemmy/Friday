@@ -60,6 +60,7 @@ COMMANDS = [
 ]
 
 STAGE_LABEL = {"research": "researched", "plan": "planned", "build": "built"}
+DOING = {"research": "Researching", "plan": "Planning", "build": "Building", "report": "Writing a report"}
 
 HELP = (
     "Just write to me. I answer, search the web and remember the conversation. "
@@ -409,10 +410,24 @@ def outcome_of(mode: str, is_error: bool, prs: str | None) -> str:
     return "done"
 
 
+def status_text(title: str, line: str, action: str = "") -> str:
+    """The status message as Telegram HTML: the project in bold, how it stands, and the step it is on.
+
+    The first line of the action is the step in words. Any lines after it are a command, shown as code.
+    """
+    step, _, command = action.partition("\n")
+    parts = [f"<b>{html.escape(title, quote=False)}</b>", html.escape(line, quote=False)]
+    if step:
+        parts.append(html.escape(step, quote=False))
+    if command:
+        parts.append(f"<pre>{html.escape(command, quote=False)}</pre>")
+    return "\n".join(parts)
+
+
 async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, prompt: str) -> None:
     bot = app.bot
     project = db.get(project_id)
-    label = f"[{project['title']}] {mode}"
+    title = project["title"]
     started = time.monotonic()
     last_edit = 0.0
     status = None
@@ -421,7 +436,9 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
     if chat:
         # start_stage needs only these two things from a handler's context.
         context = SimpleNamespace(bot=bot, application=app)
-        tools = chat_server(lambda start_mode, text: start_from_chat(context, chat_id, start_mode, text))
+        tools = chat_server(
+            lambda start_mode, text, name: start_from_chat(context, chat_id, start_mode, text, name)
+        )
 
     async def on_progress(action: str) -> None:
         nonlocal last_edit
@@ -434,7 +451,9 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
             if chat:
                 await bot.send_chat_action(chat_id, ChatAction.TYPING)
             else:
-                await status.edit_text(f"{label}, {minutes} min\n{action}")
+                await status.edit_text(
+                    status_text(title, f"\u23f3 {DOING[mode]} \u00b7 {minutes} min", action), parse_mode="HTML"
+                )
         except TelegramError:
             pass
 
@@ -444,7 +463,9 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
         minutes = int((time.monotonic() - started) // 60)
         try:
             if status:
-                await status.edit_text(f"{label}: {outcome} after {minutes} min")
+                mark = "\u2705" if outcome == "done" else "\u26a0\ufe0f"
+                line = f"{mark} {mode.capitalize()} {outcome} \u00b7 {minutes} min"
+                await status.edit_text(status_text(title, line), parse_mode="HTML")
             if note:
                 await bot.send_message(chat_id, note)
         except TelegramError:
@@ -454,7 +475,9 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
         if chat:
             await bot.send_chat_action(chat_id, ChatAction.TYPING)
         else:
-            status = await bot.send_message(chat_id, f"{label}: starting...")
+            status = await bot.send_message(
+                chat_id, status_text(title, f"\u23f3 {DOING[mode]} \u00b7 starting"), parse_mode="HTML"
+            )
         result = await asyncio.wait_for(
             run_agent(
                 prompt,
@@ -541,6 +564,7 @@ def short_title(text: str) -> str:
 
 
 def new_project(chat_id: int, title: str, stage: str) -> int:
+    title = " ".join(title.split())
     project_id = db.create(chat_id, short_title(title), stage)
     db.update(project_id, workdir=str(workdir_for(project_id, title)))
     return project_id
@@ -568,7 +592,7 @@ def chat_project(chat_id: int):
     return chat
 
 
-async def start_from_chat(context, chat_id: int, mode: str, text: str) -> str:
+async def start_from_chat(context, chat_id: int, mode: str, text: str, title: str = "") -> str:
     """Start the research or plan job the conversation asked for. Returns what to tell its agent.
 
     These are the only two jobs it can start, and neither has a shell. Building still takes
@@ -578,10 +602,11 @@ async def start_from_chat(context, chat_id: int, mode: str, text: str) -> str:
     if mode not in ("research", "plan") or not text:
         return "Not started: give the topic or the idea as text."
     prompt = prompts.RESEARCH.format(topic=text) if mode == "research" else prompts.PLAN.format(idea=text)
-    if not await start_new(context, chat_id, new_project(chat_id, text, mode), mode, prompt):
+    title = title.strip()[:200] or text  # the short name the conversation gave it, else the text itself
+    if not await start_new(context, chat_id, new_project(chat_id, title, mode), mode, prompt):
         return "Not started. The user has been told why."
     return (
-        f"Started as the project \"{short_title(text)}\". It reports to the user by itself when it is done. "
+        f"Started as the project \"{short_title(title)}\". It reports to the user by itself when it is done. "
         "That project is now open: the user's next messages go to it, until they send /chat to come back here."
     )
 
