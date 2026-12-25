@@ -679,9 +679,34 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
             pass
 
 
+async def deploy_note(bot) -> None:
+    """Send what the deploy script left behind: one small file, removed once read."""
+    path = config.DATA_DIR / "deploy-note"
+    if not path.is_file():
+        return
+    text = path.read_text(encoding="utf-8", errors="replace").strip()[:1500]
+    path.unlink()
+    if text:
+        await bot.send_message(config.ALLOWED_USER_ID, text)  # plain text: it quotes a commit message
+
+
+BACKGROUND: list[asyncio.Task] = []  # keeps the loop below from being garbage collected
+
+
+async def background(app: Application) -> None:
+    """Once a minute, do the small jobs that nobody asks for."""
+    while True:
+        await asyncio.sleep(60)
+        try:
+            await deploy_note(app.bot)
+        except Exception:  # one bad round must not end the loop
+            log.exception("Background check failed")
+
+
 async def on_startup(app: Application) -> None:
     """Fill Telegram's menu button, and report jobs that a restart cut off."""
     await app.bot.set_my_commands(COMMANDS)
+    BACKGROUND.append(asyncio.create_task(background(app)))
     for project in db.mark_interrupted():
         try:
             await app.bot.send_message(

@@ -17,6 +17,8 @@
 #
 #   install -m 755 -o root -g root /home/friday/current/deploy/friday-deploy /usr/local/bin/friday-deploy
 #
+# The outcome is also left in $DATA/deploy-note, which the bot sends to Telegram and removes.
+#
 # Exit codes: 0 deployed or already up to date, 1 setup problem, 2 tests failed,
 # 3 a job was still running, 4 unhealthy after the restart (rolled back).
 set -euo pipefail
@@ -37,6 +39,12 @@ say() { echo "[deploy] $*"; }
 # Run a command as the app user with a clean environment, so nothing of root's leaks in.
 as_app() {
     runuser -u "$APP_USER" -- env -i HOME="$BASE" PATH="/usr/local/bin:/usr/bin:/bin" LANG="C.UTF-8" "$@"
+}
+
+# Leave the outcome for the bot to send. Written as the app user: root never writes into
+# a folder that user controls. A failure to write it never fails the deploy.
+note() {
+    echo "$*" | as_app tee "$DATA/deploy-note" >/dev/null 2>&1 || true
 }
 
 [ "$(id -u)" -eq 0 ] || { say "Run this as root."; exit 1; }
@@ -63,17 +71,18 @@ say "Building ${sha:0:7} in $release"
 as_app mkdir -p "$RELEASES"
 discard() { rm -rf -- "$release"; }
 
-as_app git clone --quiet --depth 1 --branch main "$REPO" "$release" || { discard; say "Clone failed."; exit 1; }
+as_app git clone --quiet --depth 1 --branch main "$REPO" "$release" || { discard; say "Clone failed."; note "Deploy failed: could not fetch main from GitHub. Nothing was changed."; exit 1; }
 sha="$(as_app git -C "$release" rev-parse HEAD)"   # main may have moved since ls-remote
-as_app python3 -m venv "$release/.venv" || { discard; say "Could not create the virtual environment."; exit 1; }
+as_app python3 -m venv "$release/.venv" || { discard; say "Could not create the virtual environment."; note "Deploy of ${sha:0:7} failed: could not create the virtual environment. Nothing was changed."; exit 1; }
 as_app "$release/.venv/bin/pip" install --quiet --disable-pip-version-check -r "$release/requirements.txt" \
-    || { discard; say "Installing requirements failed."; exit 1; }
+    || { discard; say "Installing requirements failed."; note "Deploy of ${sha:0:7} failed: installing the requirements failed. Nothing was changed."; exit 1; }
 
 # The tests get an empty data folder of their own, so they never touch the real one.
 scratch="$(as_app mktemp -d)"
 if ! (cd "$release" && as_app env FRIDAY_DATA="$scratch" "$release/.venv/bin/python" test_friday.py); then
     rm -rf -- "$scratch"; discard
     say "Tests failed. Nothing was changed."
+    note "Deploy of ${sha:0:7} failed: the tests did not pass on the server. Nothing was changed."
     exit 2
 fi
 rm -rf -- "$scratch"
@@ -96,6 +105,7 @@ if systemctl is-active --quiet "$SERVICE"; then
         if [ "$waited" -ge $((WAIT_MINUTES * 60)) ]; then
             discard
             say "A job was still running after $WAIT_MINUTES minutes. Not deployed; run the deploy again later."
+            note "Deploy of ${sha:0:7} did not happen: a job was still running after $WAIT_MINUTES minutes. Re-run it from the Actions tab on GitHub."
             exit 3
         fi
         [ "$waited" -eq 0 ] && say "A job is running. Waiting up to $WAIT_MINUTES minutes for it to finish."
@@ -141,8 +151,10 @@ else
         systemctl restart "$SERVICE"
         discard
         say "Rolled back to the previous release."
+        note "Deploy of ${sha:0:7} failed: the bot did not stay up on it. Rolled back to the previous release."
     else
         say "There is no previous release to roll back to."
+        note "Deploy of ${sha:0:7} failed: the bot did not stay up on it, and there was no previous release to go back to."
     fi
     exit 4
 fi
@@ -154,9 +166,19 @@ ls -1dt "$RELEASES"/*/ 2>/dev/null | tail -n +$((KEEP + 1)) | while read -r old;
     [ "$(readlink -f "$old")" = "$(readlink -f "$CURRENT")" ] || rm -rf -- "$old"
 done
 
+by_hand=""
 if ! cmp -s "$release/deploy/friday.service" "/etc/systemd/system/$SERVICE.service"; then
     say "NOTE: deploy/friday.service differs from the installed service file. Review and install it by hand."
+    by_hand="$by_hand
+The service file changed: install it by hand on the server."
 fi
 if ! cmp -s "$release/deploy/friday-deploy" "$0"; then
     say "NOTE: deploy/friday-deploy differs from this installed script. Review and install it by hand."
+    by_hand="$by_hand
+The deploy script changed: install it by hand on the server."
 fi
+
+# The commit's first line, and for a merge the pull request title under it.
+what="$(as_app git -C "$release" log -1 --format='%s%n%b' | grep -v '^$' | head -n 2 || true)"
+note "Deployed ${sha:0:7} and restarted.
+$what$by_hand"
