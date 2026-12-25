@@ -395,12 +395,38 @@ def test_deploy_script_and_workflow_keep_their_safety_properties():
     # Tests come before the switch, and the switch before the restart.
     assert script.index("test_friday.py") < script.index('point_current_at "$release"') < script.index('systemctl restart')
     assert "Rolled back" in script and 'FRIDAY_DATA="$scratch"' in script
+    # The note for Telegram is written as the app user: root must not write where that user could plant a link.
+    writes = [l for l in script.splitlines() if "$DATA/deploy-note" in l and not l.lstrip().startswith("#")]
+    assert len(writes) == 1 and "as_app tee" in writes[0], writes
 
     workflow = (config.ROOT / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
     assert "needs: test" in workflow
     assert "github.event_name != 'pull_request'" in workflow  # pull requests never reach the key
     assert "StrictHostKeyChecking=yes" in workflow and "ssh-keyscan" not in workflow
     assert "contents: read" in workflow
+
+
+def test_deploy_note_is_sent_once_as_plain_text():
+    import asyncio
+
+    class Bot:
+        sent = []
+
+        async def send_message(self, chat_id, text, **kwargs):
+            self.sent.append((chat_id, text, kwargs))
+
+    old = config.DATA_DIR, config.ALLOWED_USER_ID
+    with tempfile.TemporaryDirectory() as tmp:
+        config.DATA_DIR, config.ALLOWED_USER_ID = Path(tmp), 4242
+        try:
+            asyncio.run(bot.deploy_note(Bot()))  # no file: nothing happens
+            assert Bot.sent == []
+            (Path(tmp) / "deploy-note").write_text("Deployed abc1234 and restarted.\n**Fix** <b>\n", encoding="utf-8")
+            asyncio.run(bot.deploy_note(Bot()))
+            asyncio.run(bot.deploy_note(Bot()))  # the file is gone, so it is not sent twice
+        finally:
+            config.DATA_DIR, config.ALLOWED_USER_ID = old
+    assert Bot.sent == [(4242, "Deployed abc1234 and restarted.\n**Fix** <b>", {})]
 
 
 def test_agent_markdown_becomes_telegram_formatting():
