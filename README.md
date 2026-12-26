@@ -286,9 +286,9 @@ With no project open, every message goes to the conversation. It can search the 
 
 When you ask it to research a topic for project ideas, or to plan a project, it starts that as a project, exactly as `/research` and `/plan` do. Starting or opening a project **opens** it: from then on your messages are follow-ups to that project. Send `/chat`, or tap **Back to chat** on the project's card, to return to the conversation. A project that is working keeps working after you leave it and still reports when it is done.
 
-`/new` starts a fresh conversation and `/resume` goes back to an earlier one, with everything that was said in it. Conversations are kept by Claude Code on the machine running Friday, which removes ones left untouched for about 30 days: resuming one that old starts from nothing.
-
 Each reply is a full agent run, so expect a few seconds before it answers. One reply at a time: a message sent while it is still answering is refused, not queued.
+
+`/new` starts a fresh conversation and `/resume` goes back to an earlier one, with everything that was said in it. Conversations are kept by Claude Code on the machine running Friday, which removes ones left untouched for about 30 days: resuming one that old starts from nothing.
 
 ### A typical session
 

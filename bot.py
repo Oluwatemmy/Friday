@@ -541,13 +541,13 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
             forget_pr_counts(project_id)
 
     fields = {"session_id": result.session_id, "last_summary": result.text}
-    if chat and result.session_id and not result.is_error:
-        db.keep_conversation(chat_id, result.session_id, short_title(" ".join(prompt.split())), project["session_id"])
     prs = sorted({match.group(0) for match in PR_URL.finditer(result.text)})
     if prs:
         known = (project["prs"] or "").split("\n")
         fields["prs"] = "\n".join(sorted(set(prs) | {p for p in known if p}))
     db.update(project_id, **fields)
+    if chat and result.session_id and not result.is_error:
+        db.keep_conversation(chat_id, result.session_id, short_title(" ".join(prompt.split())), project["session_id"])
     outcome = outcome_of(mode, result.is_error, db.get(project_id)["prs"])
     if outcome != "done":
         await finish(outcome)
