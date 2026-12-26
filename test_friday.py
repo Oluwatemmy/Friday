@@ -735,6 +735,43 @@ def test_earlier_conversations_are_listed_and_can_be_resumed():
         shutil.rmtree(db.get_chat(63)["workdir"], ignore_errors=True)
 
 
+def test_a_new_conversation_is_asked_for_a_name_once():
+    import asyncio
+    import shutil
+    from types import SimpleNamespace
+
+    import prompts
+
+    asked = []
+
+    async def fake_agent(prompt, cwd, mode, resume, on_progress, on_session=None, chat_tools=None):
+        asked.append(prompt)
+        if len(asked) == 1:
+            (Path(cwd) / "title.txt").write_text("Capital of Peru\n", encoding="utf-8")
+        return bot.AgentResult("Lima.", "s-" + str(len(asked)), False)
+
+    async def nothing(*args, **kwargs):
+        pass
+
+    app = SimpleNamespace(bot=SimpleNamespace(send_message=nothing, send_chat_action=nothing))
+    chat = bot.chat_project(65)
+    real = bot.run_agent
+    bot.run_agent = fake_agent
+    try:
+        asyncio.run(bot.run_stage(app, 65, chat["id"], "chat", "what is the capital of Peru?"))
+        asyncio.run(bot.run_stage(app, 65, chat["id"], "chat", "and of Chile?"))
+        assert asked[0].endswith(prompts.NAME_CHAT) and asked[1] == "and of Chile?"  # asked at the start only
+        (row,) = db.conversations(65)  # one conversation, under the agent's name and its latest session
+        assert (row["title"], row["session_id"]) == ("Capital of Peru", "s-2")
+        db.update(chat["id"], session_id=None)  # what /new does. No title.txt this time: the message stands in
+        asyncio.run(bot.run_stage(app, 65, chat["id"], "chat", "plan my week"))
+        assert asked[2].endswith(prompts.NAME_CHAT)
+        assert [r["title"] for r in db.conversations(65)] == ["plan my week", "Capital of Peru"]
+    finally:
+        bot.run_agent = real
+        shutil.rmtree(chat["workdir"], ignore_errors=True)
+
+
 def test_agent_markdown_becomes_telegram_formatting():
     got = bot.to_html("- **History:** stripped `Co-Authored-By` from <main> & [PR](https://github.com/a/b/pull/1)")
     assert got == ('- <b>History:</b> stripped <code>Co-Authored-By</code> from &lt;main&gt; &amp; '
