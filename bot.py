@@ -55,6 +55,7 @@ COMMANDS = [
     BotCommand("plan", "Plan your own idea"),
     BotCommand("chat", "Leave the open project and just talk"),
     BotCommand("new", "Start a fresh conversation"),
+    BotCommand("resume", "Go back to an earlier conversation"),
     BotCommand("stop", "Stop a running job"),
     BotCommand("help", "Show help"),
 ]
@@ -71,6 +72,7 @@ HELP = (
     "/plan <idea> - skip research and plan your own idea\n"
     "/chat - leave the open project and return to the conversation\n"
     "/new - start a fresh conversation\n"
+    "/resume - go back to an earlier conversation\n"
     "/stop - stop a running job\n\n"
     "While a project is open, your messages go to it as follow-ups, "
     "for example \"make the backend FastAPI instead\"."
@@ -539,6 +541,8 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
             forget_pr_counts(project_id)
 
     fields = {"session_id": result.session_id, "last_summary": result.text}
+    if chat and result.session_id and not result.is_error:
+        db.keep_conversation(chat_id, result.session_id, short_title(" ".join(prompt.split())), project["session_id"])
     prs = sorted({match.group(0) for match in PR_URL.finditer(result.text)})
     if prs:
         known = (project["prs"] or "").split("\n")
@@ -662,7 +666,24 @@ async def cmd_new(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         RUNNING[chat["id"]].cancel()
     db.update(chat["id"], session_id=None)
     db.clear_active(chat_id)
-    await update.message.reply_text("Fresh conversation. What do you need?")
+    await update.message.reply_text("Fresh conversation. What do you need?\n\n/resume goes back to an earlier one.")
+
+
+async def cmd_resume(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """List the earlier conversations. Tapping one makes it the conversation again."""
+    rows = db.conversations(update.effective_chat.id)
+    if not rows:
+        await update.message.reply_text("No earlier conversations yet.")
+        return
+    buttons = [
+        # updated_at is "2026-12-26 20:15:12": the month, day, hour and minute are enough to tell them apart
+        [InlineKeyboardButton(f"{row['title']} \u00b7 {row['updated_at'][5:16]}"[:60], callback_data=f"resume:{row['id']}")]
+        for row in rows
+    ]
+    await update.message.reply_text(
+        "Your conversations, the latest first (times in UTC). Tap one to carry on with it.",
+        reply_markup=InlineKeyboardMarkup(buttons),
+    )
 
 
 async def cmd_research(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -733,6 +754,18 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if action == "chat":
         db.clear_active(chat_id)
         await context.bot.send_message(chat_id, "Back in chat. Your messages come to me now, not to a project.")
+        return
+    if action == "resume":
+        row = db.conversation(int(project_id))
+        chat = chat_project(chat_id)
+        if not row or row["chat_id"] != chat_id:
+            await query.edit_message_text("That conversation is no longer listed. Send /resume.")
+        elif chat["id"] in RUNNING:
+            await context.bot.send_message(chat_id, "I am still answering. Wait for it, or send /stop, then tap again.")
+        else:
+            db.update(chat["id"], session_id=row["session_id"])
+            db.clear_active(chat_id)
+            await query.edit_message_text(f"Carrying on with \"{row['title']}\". What next?")
         return
     project = db.get(int(project_id))
     if not project or project["chat_id"] != chat_id:
@@ -925,6 +958,7 @@ def main() -> None:
     app.add_handler(CommandHandler("projects", cmd_projects, filters=me))
     app.add_handler(CommandHandler("chat", cmd_chat, filters=me))
     app.add_handler(CommandHandler("new", cmd_new, filters=me))
+    app.add_handler(CommandHandler("resume", cmd_resume, filters=me))
     app.add_handler(CommandHandler("stop", cmd_stop, filters=me))
     app.add_handler(MessageHandler(me & filters.TEXT & ~filters.COMMAND, on_text))
     app.add_handler(CallbackQueryHandler(on_button))

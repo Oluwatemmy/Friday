@@ -29,7 +29,9 @@ Claude session. Only the build, fix and deploy jobs have a shell.
 
 The conversation is a hidden row in the same table with the stage `chat`. A plain message goes
 to the open project (the `active` table), or to the conversation when none is open. Its agent
-gets two in-process tools, `start_research` and `start_plan`, defined in `agent.py`.
+gets two in-process tools, `start_research` and `start_plan`, defined in `agent.py`. Each
+conversation's Claude session is listed in the `conversations` table: `/new` starts another and
+`/resume` puts an earlier session back on the hidden row.
 
 A deploy starts only from the **Deploy** button and puts `main` online, never a branch. A
 follow-up message to a built project runs as a build: it holds no hosting token and, with the

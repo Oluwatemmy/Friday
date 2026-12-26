@@ -274,7 +274,8 @@ Day to day:
 | `/plan <idea>` | Skips research and plans your own idea |
 | `/projects` | Opens the menu of your saved projects |
 | `/chat` | Leaves the open project. Your messages go to the conversation again |
-| `/new` | Starts a fresh conversation. The earlier one is forgotten, apart from what you asked it to remember |
+| `/new` | Starts a fresh conversation. The earlier one is kept for `/resume` |
+| `/resume` | Lists your last 10 conversations by their first message. Tap one to carry on with it |
 | `/stop` | Stops the running job or reply. If several are running, it asks which one |
 | `/help` | Shows the command list |
 | any other message | With no project open: the conversation. With a project open: a follow-up to it, in its current stage |
@@ -284,6 +285,8 @@ Day to day:
 With no project open, every message goes to the conversation. It can search the web, read pages you link, and keep notes when you ask it to remember something. It cannot run commands or build anything.
 
 When you ask it to research a topic for project ideas, or to plan a project, it starts that as a project, exactly as `/research` and `/plan` do. Starting or opening a project **opens** it: from then on your messages are follow-ups to that project. Send `/chat`, or tap **Back to chat** on the project's card, to return to the conversation. A project that is working keeps working after you leave it and still reports when it is done.
+
+`/new` starts a fresh conversation and `/resume` goes back to an earlier one, with everything that was said in it. Conversations are kept by Claude Code on the machine running Friday, which removes ones left untouched for about 30 days: resuming one that old starts from nothing.
 
 Each reply is a full agent run, so expect a few seconds before it answers. One reply at a time: a message sent while it is still answering is refused, not queued.
 
