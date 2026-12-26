@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx  # comes with python-telegram-bot
 from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ChatAction
 from telegram.error import BadRequest, TelegramError
@@ -703,20 +704,80 @@ async def cmd_stop(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.message.reply_text("Which one?", reply_markup=InlineKeyboardMarkup(rows))
 
 
-async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """A plain message continues the open project in its current stage, or the conversation when none is open."""
-    chat_id = update.effective_chat.id
+async def hand_over(context, chat_id: int, text: str) -> None:
+    """A message continues the open project in its current stage, or the conversation when none is open."""
     project = db.get_active(chat_id)
     if not project:
-        await start_stage(context, chat_id, chat_project(chat_id)["id"], "chat", update.message.text)
+        await start_stage(context, chat_id, chat_project(chat_id)["id"], "chat", text)
         return
     if not project["session_id"] and project["id"] not in RUNNING:
         # The first run never got going, so there is nothing to continue.
-        await update.message.reply_text(
-            "This project never got started. Begin again with /research <topic> or /plan <idea>."
+        await context.bot.send_message(
+            chat_id, "This project never got started. Begin again with /research <topic> or /plan <idea>."
         )
         return
-    await start_stage(context, chat_id, project["id"], project["stage"], update.message.text)
+    await start_stage(context, chat_id, project["id"], project["stage"], text)
+
+
+async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await hand_over(context, update.effective_chat.id, update.message.text)
+
+
+async def on_image(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """A photo, or an image sent as a file, is saved in the folder of whoever gets the message, and named to it."""
+    message = update.message
+    chat_id = update.effective_chat.id
+    source = message.photo[-1] if message.photo else message.document  # the last photo size is the largest
+    suffix = Path(getattr(source, "file_name", None) or "").suffix.lower()
+    name = source.file_unique_id + (suffix if re.fullmatch(r"\.[a-z0-9]{1,5}", suffix) else ".jpg")
+    folder = Path((db.get_active(chat_id) or chat_project(chat_id))["workdir"]) / "uploads"
+    folder.mkdir(parents=True, exist_ok=True)
+    await (await source.get_file()).download_to_drive(folder / name)
+    await hand_over(
+        context,
+        chat_id,
+        f"{message.caption or 'Look at this image.'}\n\n[The user sent an image with this message. "
+        f"It is saved as uploads/{name}: open it with the Read tool before you answer.]",
+    )
+
+
+TRANSCRIBE_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+
+
+async def transcribe(audio: bytes) -> str:
+    async with httpx.AsyncClient(timeout=60) as client:
+        response = await client.post(
+            TRANSCRIBE_URL,
+            headers={"Authorization": f"Bearer {config.GROQ_API_KEY}"},
+            data={"model": "whisper-large-v3-turbo"},
+            files={"file": ("voice.ogg", audio)},
+        )
+    response.raise_for_status()
+    return str(response.json().get("text") or "").strip()
+
+
+async def on_voice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """A voice note is turned into text, shown back, and then treated as if it had been typed."""
+    message = update.message
+    if not config.GROQ_API_KEY:
+        await message.reply_text("I cannot listen to voice notes yet: GROQ_API_KEY is not set in .env. Write to me instead.")
+        return
+    audio = await (await (message.voice or message.audio).get_file()).download_as_bytearray()
+    try:
+        text = await transcribe(bytes(audio))
+    except (httpx.HTTPError, ValueError) as exc:
+        log.warning("Transcription failed: %s", exc)
+        await message.reply_text("I could not turn that voice note into text. Try again, or write to me.")
+        return
+    if not text:
+        await message.reply_text("I heard no words in that.")
+        return
+    await message.reply_text(f"\U0001f399 {text}"[:4000])
+    await hand_over(context, update.effective_chat.id, text)
+
+
+async def on_other(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text("I can read text, images and voice notes. I cannot open that kind of message.")
 
 
 async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -927,6 +988,9 @@ def main() -> None:
     app.add_handler(CommandHandler("new", cmd_new, filters=me))
     app.add_handler(CommandHandler("stop", cmd_stop, filters=me))
     app.add_handler(MessageHandler(me & filters.TEXT & ~filters.COMMAND, on_text))
+    app.add_handler(MessageHandler(me & (filters.PHOTO | filters.Document.IMAGE), on_image))
+    app.add_handler(MessageHandler(me & (filters.VOICE | filters.AUDIO), on_voice))
+    app.add_handler(MessageHandler(me & ~filters.COMMAND, on_other))  # last: whatever nothing above took
     app.add_handler(CallbackQueryHandler(on_button))
     app.add_error_handler(on_error)
     log.info("Bot running. Press Ctrl+C to stop.")
