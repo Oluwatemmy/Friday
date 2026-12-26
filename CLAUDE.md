@@ -107,6 +107,16 @@ and Linux less, so explain each step plainly: what it does and what to expect.
   with "The GitHub CLI is not logged in". To renew: create a new token with the same
   permissions on GitHub, put it in `GH_TOKEN` in `/home/friday/friday/.env` on the server,
   run `systemctl restart friday`, and update the date here.
+- **The hosting tokens** for the Deploy button, all named "Friday Automatic Deploys" on their
+  service and kept in the same `.env`:
+  - `VERCEL_TOKEN` expires around 2027-12-25.
+  - `SUPABASE_ACCESS_TOKEN` expires on 2027-12-25. It is scoped to one organization, with write
+    on "Organization projects" only and read on six more rows. Supabase cannot change a token's
+    access after it is made: to add a permission, make a new token and delete the old one.
+  - `RENDER_API_KEY` is scoped to services, deploys, monitoring and workspaces. Check its expiry
+    in Render's dashboard.
+  When one runs out, the Deploy job reports that the service refused it. Renew it the same way
+  as `GH_TOKEN`, and update the date here.
 
 ## Not yet proven
 
