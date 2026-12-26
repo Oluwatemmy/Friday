@@ -361,6 +361,41 @@ def test_titles_are_cut_at_a_word_not_mid_word():
     assert bot.short_title("x" * 60) == "x" * 60
 
 
+def test_a_project_gets_a_short_name_from_the_agent_or_from_rename():
+    import asyncio
+    from types import SimpleNamespace
+
+    import prompts
+
+    with tempfile.TemporaryDirectory() as folder:
+        assert bot.take_title(folder) == ""  # no file, no new name
+        (Path(folder) / "title.txt").write_text("  Gym   workout tracker \nsecond line", encoding="utf-8")
+        assert bot.take_title(folder) == "Gym workout tracker"
+        assert not (Path(folder) / "title.txt").exists()  # read once, so a later run cannot bring it back
+        (Path(folder) / "title.txt").write_text("word " * 40, encoding="utf-8")
+        assert len(bot.take_title(folder)) <= 60
+    assert "title.txt" in prompts.NAME_IT
+
+    said = []
+
+    async def reply(text):
+        said.append(text)
+
+    def rename(*words):
+        update = SimpleNamespace(effective_chat=SimpleNamespace(id=62), message=SimpleNamespace(reply_text=reply))
+        asyncio.run(bot.cmd_rename(update, SimpleNamespace(args=list(words))))
+
+    rename("Notes", "app")
+    assert "Open a project" in said[-1]  # nothing open
+    pid = db.create(62, "a tiny notes app with a FastAPI backend and separate...", "build")
+    db.update(pid, workdir="kept")
+    rename()
+    assert "Usage" in said[-1]
+    rename("Notes", "app")
+    assert db.get(pid)["title"] == "Notes app" and db.get(pid)["workdir"] == "kept"
+    assert "Notes app \u00b7 built" in bot.projects_menu(62)[1].inline_keyboard[0][0].text
+
+
 def test_data_folder_follows_friday_data_and_defaults_to_the_code_folder():
     import subprocess
     import sys

@@ -53,6 +53,7 @@ COMMANDS = [
     BotCommand("projects", "Open your saved projects"),
     BotCommand("research", "Research a topic and suggest projects"),
     BotCommand("plan", "Plan your own idea"),
+    BotCommand("rename", "Give the open project a new name"),
     BotCommand("chat", "Leave the open project and just talk"),
     BotCommand("new", "Start a fresh conversation"),
     BotCommand("stop", "Stop a running job"),
@@ -69,6 +70,7 @@ HELP = (
     "/projects - open your saved projects\n"
     "/research <topic> - research a topic and suggest projects\n"
     "/plan <idea> - skip research and plan your own idea\n"
+    "/rename <name> - give the open project a new name\n"
     "/chat - leave the open project and return to the conversation\n"
     "/new - start a fresh conversation\n"
     "/stop - stop a running job\n\n"
@@ -376,7 +378,7 @@ def projects_menu(chat_id: int):
     if not projects:
         return "No projects yet. Start one with /research <topic> or /plan <idea>.", None
     rows = [
-        [InlineKeyboardButton(f"{p['title']} - {status_of(p)}"[:60], callback_data=f"open:{p['id']}")]
+        [InlineKeyboardButton(f"{p['title']} \u00b7 {status_of(p)}"[:60], callback_data=f"open:{p['id']}")]
         for p in projects
     ]
     return "Your projects. Tap one to open it.", InlineKeyboardMarkup(rows)
@@ -539,6 +541,8 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
             forget_pr_counts(project_id)
 
     fields = {"session_id": result.session_id, "last_summary": result.text}
+    if mode in ("research", "plan") and (name := take_title(project["workdir"])):
+        fields["title"] = title = name  # the status message below shows the new name too
     prs = sorted({match.group(0) for match in PR_URL.finditer(result.text)})
     if prs:
         known = (project["prs"] or "").split("\n")
@@ -592,6 +596,17 @@ async def start_stage(context, chat_id: int, project_id: int, mode: str, prompt:
 def short_title(text: str) -> str:
     """At most 60 characters, cut at a word with an ellipsis so it never looks chopped off."""
     return textwrap.shorten(text, width=60, placeholder="...") if len(text) > 60 else text
+
+
+def take_title(workdir: str) -> str:
+    """The name the agent wrote to title.txt for the project, or "". The file is removed once read."""
+    path = Path(workdir) / "title.txt"
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        path.unlink()
+    except OSError:
+        return ""
+    return short_title(" ".join(text.strip().partition("\n")[0].split()))
 
 
 def new_project(chat_id: int, title: str, stage: str) -> int:
@@ -672,7 +687,9 @@ async def cmd_research(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     chat_id = update.effective_chat.id
     project_id = new_project(chat_id, topic, "research")
-    await start_new(context, chat_id, project_id, "research", prompts.RESEARCH.format(topic=topic))
+    await start_new(
+        context, chat_id, project_id, "research", prompts.RESEARCH.format(topic=topic) + prompts.NAME_IT
+    )
 
 
 async def cmd_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -682,7 +699,19 @@ async def cmd_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     chat_id = update.effective_chat.id
     project_id = new_project(chat_id, idea, "plan")
-    await start_new(context, chat_id, project_id, "plan", prompts.PLAN.format(idea=idea))
+    await start_new(context, chat_id, project_id, "plan", prompts.PLAN.format(idea=idea) + prompts.NAME_IT)
+
+
+async def cmd_rename(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    project = db.get_active(update.effective_chat.id)
+    name = short_title(" ".join(context.args))
+    if not project:
+        await update.message.reply_text("Open a project from /projects first, then send /rename <new name>.")
+    elif not name:
+        await update.message.reply_text("Usage: /rename <new name>")
+    else:
+        db.update(project["id"], touch=False, title=name)  # the folder keeps its old name
+        await update.message.reply_text(f"Renamed to \"{name}\".")
 
 
 async def cmd_projects(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -923,6 +952,7 @@ def main() -> None:
     app.add_handler(CommandHandler("research", cmd_research, filters=me))
     app.add_handler(CommandHandler("plan", cmd_plan, filters=me))
     app.add_handler(CommandHandler("projects", cmd_projects, filters=me))
+    app.add_handler(CommandHandler("rename", cmd_rename, filters=me))
     app.add_handler(CommandHandler("chat", cmd_chat, filters=me))
     app.add_handler(CommandHandler("new", cmd_new, filters=me))
     app.add_handler(CommandHandler("stop", cmd_stop, filters=me))
