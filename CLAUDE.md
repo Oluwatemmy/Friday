@@ -82,7 +82,8 @@ Each has a check in `test_friday.py`. Do not weaken one without the owner asking
   stated in every prompt.
 - With `SANDBOX=1` a build fails if the sandbox cannot start. It never runs unconfined.
 - The fix job runs only on repositories GitHub confirms are private.
-- Watching pull requests reads only counts and a commit id, never comment text, and starts no job.
+- Watching pull requests reads only counts, a commit id and whether it was merged, never comment
+  text, and starts no job.
 - The hosting tokens are handed only to the deploy stage, which starts only from the user's tap.
   That stage is refused the plain forms of deleting on a hosting account and of a paid Render plan.
 - Pull requests never reach the deploy key, and repository code never runs as root.
@@ -125,8 +126,8 @@ and Linux less, so explain each step plainly: what it does and what to expect.
   `"autoDeployTrigger": "commit"` (names taken from Render's API reference, never run), and the
   refusal to deploy before a first merge.
 - The fix job against real review comments.
-- Pull request watching against real GitHub: a message for a new comment and for a failed check,
-  with the server's fine-grained token.
+- Pull request watching against real GitHub: a message for a new comment, for a failed check and for a
+  merge (with the Deploy button), with the server's fine-grained token.
 - `service.ps1 install` on a clean Windows machine.
 - The deploy stage, in part. A first deploy has worked, with the sandbox on: a database on
   Supabase, a backend on Render and a frontend on Vercel, from a project with two repositories.

@@ -180,8 +180,9 @@ FAILED = ("failure", "timed_out", "startup_failure")
 def pr_state(url: str) -> dict | None:
     """What matters about a pull request right now, or None when it cannot be read.
 
-    Only numbers and a commit id are taken from GitHub, never the text of a comment: what
-    this returns ends up in a message, and a stranger can write comments on a public repository.
+    Only numbers, a commit id and whether it was merged are taken from GitHub, never the text of
+    a comment: what this returns ends up in a message, and a stranger can write comments on a
+    public repository.
     """
     match = PR_URL.fullmatch(url)
     if not match:
@@ -190,7 +191,7 @@ def pr_state(url: str) -> dict | None:
     pull = gh_json(f"repos/{repo}/pulls/{number}")
     try:
         if pull["state"] != "open":
-            return {"open": False}
+            return {"open": False, "merged": pull.get("merged") is True}
         sha = pull["head"]["sha"]
         count = int(pull["comments"]) + int(pull["review_comments"])
     except (TypeError, KeyError, ValueError):
@@ -220,10 +221,10 @@ def pr_news(seen: dict | None, now: dict) -> tuple[list[str], dict]:
     """What is new on a pull request since it was last looked at, and what to remember.
 
     Comments are news when there are more than last time; with nothing remembered, the count
-    is only noted. A failed check is news once per commit.
+    is only noted. A failed check is news once per commit, and a merge is news once.
     """
-    if not now["open"]:
-        return [], {"closed": True}  # merged or closed: never looked at again
+    if not now["open"]:  # merged or closed: never looked at again
+        return (["merged"] if now.get("merged") else []), {"closed": True}
     seen = seen or {}
     news = []
     if seen.get("n") is not None and now["n"] > seen["n"]:
@@ -249,15 +250,15 @@ def forget_pr_counts(project_id: int) -> None:
 
 
 async def check_prs(bot) -> None:
-    """Tell the user about new review comments and failed checks on open pull requests.
+    """Tell the user about new review comments, failed checks and merges on their pull requests.
 
-    It only tells. Fixing still starts with the user's own tap, and only on private repositories.
+    It only tells. Fixing and deploying still start with the user's own tap.
     """
     for project in db.with_prs():
         if project["id"] in RUNNING:
             continue
         seen = json.loads(project["pr_seen"] or "{}")
-        lines = []
+        lines, merged = [], []
         for url in project["prs"].split("\n"):
             if seen.get(url, {}).get("closed"):
                 continue
@@ -265,7 +266,9 @@ async def check_prs(bot) -> None:
             if now is None:
                 continue
             news, seen[url] = pr_news(seen.get(url), now)
-            if news:
+            if news == ["merged"]:
+                merged.append(url)
+            elif news:
                 lines.append(f"{url}\n{' and '.join(news)}")
         if json.dumps(seen) != (project["pr_seen"] or "{}"):
             db.update(project["id"], touch=False, pr_seen=json.dumps(seen))
@@ -275,6 +278,14 @@ async def check_prs(bot) -> None:
             )
             await bot.send_message(
                 project["chat_id"], f"\"{project['title']}\" needs a look:\n\n" + "\n\n".join(lines), reply_markup=buttons
+            )
+        # A merge changes what is online only after a deploy, so it is told where there is a button for that.
+        if merged and can_deploy(project):
+            buttons = InlineKeyboardMarkup([[InlineKeyboardButton("Deploy", callback_data=f"deploy:{project['id']}")]])
+            await bot.send_message(
+                project["chat_id"],
+                f"\"{project['title']}\": merged\n\n" + "\n".join(merged) + "\n\nTap Deploy to put main online.",
+                reply_markup=buttons,
             )
 
 

@@ -35,7 +35,7 @@ flowchart LR
 - **Your skills come along.** Every skill and plugin skill installed in your Claude Code is available to the agent in each stage.
 - **Fixes its own pull requests.** One tap sends the agent back to address review comments and failing checks on the pull requests it opened.
 - **Deploys what it built.** Once you have merged, one tap puts a project's `main` branch online, on free plans, and sends you the links: the database on Supabase, the backend on Render, the frontend on Vercel. After that the backend follows `main` by itself.
-- **Watches its pull requests.** When a pull request it opened gets a new review comment or a failed check, it tells you, with the fix button attached.
+- **Watches its pull requests.** When a pull request it opened gets a new review comment or a failed check, it tells you, with the fix button attached. When you merge one, it tells you with the **Deploy** button attached.
 - **Runs in the background.** On Windows it can start at logon with no window and restart itself if it dies. On a Linux server it runs under systemd, with an optional sandbox for build commands.
 - **Several projects at once.** Each project keeps its own folder, stage and Claude session, and you switch between them from a menu.
 - **Readable replies.** The agent's bold text, code and links are shown as formatting in Telegram, not as raw symbols.
@@ -102,7 +102,7 @@ All settings live in `.env`.
 | `CHAT_MODEL` | No | `CLAUDE_MODEL` | Model for the conversation only, for example a faster one. Jobs keep `CLAUDE_MODEL` |
 | `MAX_TURNS` | No | `200` | Most agent turns allowed in one run |
 | `JOB_TIMEOUT_MINUTES` | No | `180` | A job is stopped after this many minutes. Reply to continue it |
-| `PR_WATCH_MINUTES` | No | `10` | How often the bot looks at the open pull requests it made, for new review comments and failed checks. `0` turns it off |
+| `PR_WATCH_MINUTES` | No | `10` | How often the bot looks at the open pull requests it made, for new review comments, failed checks and merges. `0` turns it off |
 | `MAX_CONCURRENT_JOBS` | No | `2` | How many projects may work at the same time. Progress reports and conversation replies are not counted |
 | `GH_TOKEN` | No | | A fine-grained GitHub token used instead of `gh auth login`. Meant for a server |
 | `GITHUB_OWNER` | No | | Create repositories under this organization instead of your personal account |
@@ -324,7 +324,7 @@ What a deploy does:
 Things to know:
 
 - **Free plans only.** A free Render service sleeps after a while without visitors, so the first visit takes about a minute. Free plans limit how many projects you can have; when a limit is reached the deploy stops for that part and tells you.
-- **What happens when you merge later.** The backend updates by itself: Render deploys every merge to `main`. The frontend does not: tap **Deploy** after merging a frontend change. Vercel's free plan cannot follow a repository that belongs to a GitHub organization, so the frontend is uploaded from the machine running Friday each time.
+- **What happens when you merge later.** The backend updates by itself: Render deploys every merge to `main`. The frontend does not: tap **Deploy** after merging a frontend change. Friday sends you a message with the button within `PR_WATCH_MINUTES` of a merge. Vercel's free plan cannot follow a repository that belongs to a GitHub organization, so the frontend is uploaded from the machine running Friday each time.
 - **There are no preview links.** Nothing is online for a pull request until it is merged.
 - **If the code must change to run online**, the deploy opens a new pull request with the change. Merge it, then tap **Deploy** again.
 - **The Vercel link is the project's main address.** The Vercel project is created only for this, and Vercel always treats the first deploy of a new project as production. That also means the link opens without logging in.
@@ -396,7 +396,7 @@ Project state (title, stage, status, session, folder, pull request links, last u
 - **Private by default.** Repositories are created private.
 - **Deploy tokens stay out of builds.** The Vercel, Render and Supabase tokens are removed from the environment when the bot starts and are handed only to a deploy job, which starts only from your tap on **Deploy**. A build, a fix or a research run never holds them, and with the sandbox on a build cannot reach those services at all.
 - **A deploy cannot delete or buy.** These tokens cover a whole account and cannot be narrowed to one project. So the deploy job is told to use free plans and to touch only what it created, and the plain forms of deleting something on a hosting account or asking Render for a paid plan are refused before they run. That check is a second layer, not a guarantee: keep no payment method on accounts you do not want charged.
-- **Watching only counts.** When the bot looks at a pull request it reads the number of comments and whether a check failed, never the text of a comment, and it starts nothing by itself.
+- **Watching only counts.** When the bot looks at a pull request it reads the number of comments, whether a check failed and whether it was merged, never the text of a comment, and it starts nothing by itself.
 - **Review fixes are private only.** The fix job acts on pull request comments with a shell available, so the bot refuses to start it unless GitHub confirms every repository involved is private. On a public repository a stranger's comment would otherwise become instructions to an agent on your computer.
 - **Nothing lands on main unreviewed.** Work goes to a branch with a pull request. Merging is up to you.
 - **Secrets stay local.** `.env`, the database and the workspace are excluded from Git.
