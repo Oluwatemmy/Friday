@@ -222,6 +222,32 @@ def none_merged(prs: str) -> bool:
     return bool(pulls) and all(isinstance(pull, dict) and pull.get("merged") is False for pull in pulls)
 
 
+def open_prs(project) -> list[str]:
+    """The project's pull requests that are not yet known to be merged or closed."""
+    seen = json.loads(project["pr_seen"] or "{}")
+    return [url for url in (project["prs"] or "").split("\n") if url and not seen.get(url, {}).get("closed")]
+
+
+def merge_pr(url: str) -> tuple[bool, str]:
+    """Merge one pull request for the user. Returns whether it is finished with, and why it was not merged.
+
+    A pull request with a failed check is left open: the fix button is for that.
+    """
+    now = pr_state(url)
+    if now is None:
+        return False, "GitHub could not be read"
+    if not now["open"]:
+        return True, "" if now["merged"] else "it was closed without being merged"
+    if now["failed"]:
+        return False, "a check failed. Tap Fix reviews and failing checks first"
+    done = subprocess.run(
+        ["gh", "pr", "merge", url, "--merge"], capture_output=True, text=True, stdin=subprocess.DEVNULL
+    )
+    if done.returncode == 0:
+        return True, ""
+    return False, (done.stderr.strip().splitlines() or ["gh could not merge it"])[-1][:300]
+
+
 def pr_news(seen: dict | None, now: dict) -> tuple[list[str], dict]:
     """What is new on a pull request since it was last looked at, and what to remember.
 
@@ -354,11 +380,14 @@ async def send_outbox(bot, chat_id: int, workdir: str) -> None:
 
 
 async def after_build(bot, chat_id: int, project, result: AgentResult) -> None:
-    rows = []
-    if can_fix(project):
-        rows.append([InlineKeyboardButton("Fix reviews and failing checks", callback_data=f"fix:{project['id']}")])
-    if can_deploy(project):
-        rows.append([InlineKeyboardButton("Deploy", callback_data=f"deploy:{project['id']}")])
+    rows = pr_buttons(project)
+    await send_long(bot, chat_id, result.text, reply_markup=InlineKeyboardMarkup(rows) if rows else None)
+    await send_outbox(bot, chat_id, project["workdir"])
+
+
+async def after_deploy(bot, chat_id: int, project, result: AgentResult) -> None:
+    """As after a build, without offering again the deploy that has just been done."""
+    rows = pr_buttons(project, deploy=False)
     await send_long(bot, chat_id, result.text, reply_markup=InlineKeyboardMarkup(rows) if rows else None)
     await send_outbox(bot, chat_id, project["workdir"])
 
@@ -368,7 +397,7 @@ async def after_chat(bot, chat_id: int, project, result: AgentResult) -> None:
 
 
 AFTER = {"research": after_research, "plan": after_plan, "build": after_build, "report": after_build,
-         "deploy": after_build,
+         "deploy": after_deploy,
          "chat": after_chat}
 
 
@@ -402,6 +431,19 @@ def can_deploy(project) -> bool:
     return bool(config.DEPLOY_ENV) and can_fix(project)
 
 
+def pr_buttons(project, deploy: bool = True) -> list:
+    """What can be done with a built project's pull requests: merge or fix the open ones, and deploy once none is open."""
+    pid, rows = project["id"], []
+    waiting = open_prs(project) if can_fix(project) else []
+    if waiting:
+        label = "Merge the pull request" if len(waiting) == 1 else f"Merge the {len(waiting)} pull requests"
+        rows.append([InlineKeyboardButton(label, callback_data=f"merge:{pid}")])
+        rows.append([InlineKeyboardButton("Fix reviews and failing checks", callback_data=f"fix:{pid}")])
+    if deploy and can_deploy(project) and not waiting:
+        rows.append([InlineKeyboardButton("Deploy", callback_data=f"deploy:{pid}")])
+    return rows
+
+
 def projects_menu(chat_id: int):
     projects = db.list_for(chat_id)
     if not projects:
@@ -433,10 +475,7 @@ def project_card(project):
         rows.append([InlineKeyboardButton("Stop", callback_data=f"stop:{pid}")])
     if can_build(project):
         rows.append([InlineKeyboardButton("Approve and build", callback_data=f"build:{pid}")])
-    if can_fix(project):
-        rows.append([InlineKeyboardButton("Fix reviews and failing checks", callback_data=f"fix:{pid}")])
-    if can_deploy(project):
-        rows.append([InlineKeyboardButton("Deploy", callback_data=f"deploy:{pid}")])
+    rows += pr_buttons(project)
     rows.append(
         [
             InlineKeyboardButton("Files", callback_data=f"files:{pid}"),
@@ -980,6 +1019,36 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             )
             return
         await start_stage(context, chat_id, project["id"], "build", prompts.FIX.format(prs=project["prs"]))
+    elif action == "merge":
+        if not can_fix(project):
+            await context.bot.send_message(chat_id, "There is no finished pull request to merge for this project right now.")
+            return
+        seen = json.loads(project["pr_seen"] or "{}")
+        merged, problems = [], []
+        for url in open_prs(project):
+            finished, why = await asyncio.to_thread(merge_pr, url)
+            if finished:  # also keeps the watcher from announcing this merge a second time
+                seen[url] = {"closed": True}
+            if why:
+                problems.append(f"{url}\n{why}")
+            else:
+                merged.append(url)
+        db.update(project["id"], pr_seen=json.dumps(seen))
+        project = db.get(project["id"])
+        parts = []
+        if merged:
+            parts.append("Merged:\n" + "\n".join(merged))
+        if problems:
+            parts.append("Not merged:\n" + "\n\n".join(problems))
+        deploy = bool(merged) and can_deploy(project) and not open_prs(project)
+        if deploy:
+            parts.append("Tap Deploy to put main online.")
+        rows = pr_buttons(project) if merged or problems else []
+        await context.bot.send_message(
+            chat_id,
+            "\n\n".join(parts) or "Nothing is waiting to be merged.",
+            reply_markup=InlineKeyboardMarkup(rows) if rows else None,
+        )
     elif action == "deploy":
         if not can_deploy(project):
             await context.bot.send_message(
@@ -992,7 +1061,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await context.bot.send_message(
                 chat_id,
                 "Not started. A deploy puts main online, and none of this project's pull requests is merged yet. "
-                "Merge them on GitHub, then tap Deploy again.",
+                "Merge them with the merge button or on GitHub, then tap Deploy again.",
             )
             return
         services = "\n".join(f"- {config.DEPLOY_SERVICES[name]}: {name}" for name in config.DEPLOY_ENV)
