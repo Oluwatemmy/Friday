@@ -125,8 +125,9 @@ and Linux less, so explain each step plainly: what it does and what to expect.
 - Pull request watching against real GitHub: a message for a new comment and for a failed check,
   with the server's fine-grained token.
 - `service.ps1 install` on a clean Windows machine.
-- The deploy stage, none of it: the Vercel command, Render's and Supabase's APIs, and the sandbox's
-  allowed hosts were all written from their documentation and have never run. Expect to adjust
-  the prompt in `prompts.DEPLOY` after the first real deploys.
+- The deploy stage, in part. A first deploy has worked, with the sandbox on: a database on
+  Supabase, a backend on Render and a frontend on Vercel, from a project with two repositories.
+  Never run yet: a second deploy that updates what `DEPLOY.md` lists, a deploy from `main` after
+  the pull request is merged, and the refusal of a delete or of a paid Render plan.
 
 Remove a line from this list in the pull request that proves it.
