@@ -20,6 +20,18 @@ so skip skills that need one.
 
 """ + NO_ATTRIBUTION + "\n\n" + NO_REWRITE
 
+# Added to the system prompt of build runs (a build, a fix, a follow-up) when a hosting token is
+# set. Without it, asked to deploy, the agent tries, finds the hosting services out of reach and
+# tells the user to log in by hand or to open the sandbox.
+USE_DEPLOY_BUTTON = """
+
+Putting this project online is not part of this run. It is a separate job, started by the user's \
+tap on the Deploy button, and only that job holds the hosting tokens and can reach Vercel, Render \
+and Supabase. Asked here to deploy, redeploy, publish, or look at the hosting, do not try, and do \
+not suggest logging in by hand or changing the sandbox. Do the part that is yours, if any (a code \
+change goes on a branch with a pull request), then tell the user to tap **Deploy**: the button is \
+under your message and on the project's card."""
+
 # Added to the system prompt of the conversation only.
 CHAT = """
 

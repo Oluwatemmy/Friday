@@ -325,7 +325,7 @@ Things to know:
 
 - **Free plans only.** A free Render service sleeps after a while without visitors, so the first visit takes about a minute. Free plans limit how many projects you can have; when a limit is reached the deploy stops for that part and tells you.
 - **The Vercel link is the project's main address.** The Vercel project is created only for this, and Vercel always treats the first deploy of a new project as production. That also means the link opens without logging in.
-- **Deploying again** takes another tap. A plain follow-up message never deploys.
+- **Deploying again** takes another tap. A plain follow-up message never deploys: asked to in a follow-up, the agent makes any code change that is needed and tells you to tap **Deploy**.
 - **Nothing is deleted for you.** To take a project offline, remove it in each service's own dashboard.
 
 ### The projects menu

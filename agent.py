@@ -19,7 +19,7 @@ from claude_agent_sdk import (
 )
 
 import config
-from prompts import CHAT, SYSTEM_APPEND
+from prompts import CHAT, SYSTEM_APPEND, USE_DEPLOY_BUTTON
 
 READ_ONLY_TOOLS = ["WebSearch", "WebFetch", "Read", "Write", "Edit", "Glob", "Grep", "Skill"]
 
@@ -268,13 +268,16 @@ def chat_server(start: Callable[[str, str, str], Awaitable[str]]):
 
 def agent_options(cwd: str, mode: str, resume: str | None = None, chat_tools=None) -> ClaudeAgentOptions:
     chat = mode == "chat"
+    append = SYSTEM_APPEND + (CHAT if chat else "")
+    if mode == "build" and config.DEPLOY_ENV:  # there is a Deploy button to point at
+        append += USE_DEPLOY_BUTTON
     return ClaudeAgentOptions(
         cwd=cwd,
         resume=resume,
         model=config.CHAT_MODEL if chat else config.CLAUDE_MODEL,
         max_turns=config.MAX_TURNS,
         permission_mode="acceptEdits",
-        system_prompt={"type": "preset", "preset": "claude_code", "append": SYSTEM_APPEND + (CHAT if chat else "")},
+        system_prompt={"type": "preset", "preset": "claude_code", "append": append},
         mcp_servers={"friday": chat_tools} if chat and chat_tools else {},  # no other stage can start jobs
         skills="all",  # every installed skill and plugin skill, in every stage
         settings=json.dumps(SETTINGS),
