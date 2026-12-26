@@ -279,7 +279,7 @@ Day to day:
 | `/rename <name>` | Gives the open project a new name. Its folder and repositories keep theirs |
 | `/chat` | Leaves the open project. Your messages go to the conversation again |
 | `/new` | Starts a fresh conversation. The earlier one is kept for `/resume` |
-| `/resume` | Lists your last 10 conversations by their first message. Tap one to carry on with it |
+| `/resume` | Lists your last 10 conversations, each under a short name the agent gave it. Tap one to carry on with it |
 | `/stop` | Stops the running job or reply. If several are running, it asks which one |
 | `/help` | Shows the command list |
 | any other message | With no project open: the conversation. With a project open: a follow-up to it, in its current stage |

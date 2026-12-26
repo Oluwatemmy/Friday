@@ -541,7 +541,7 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
             )
         result = await asyncio.wait_for(
             run_agent(
-                prompt,
+                prompt + prompts.NAME_CHAT if chat and not project["session_id"] else prompt,
                 project["workdir"],
                 mode,
                 project["session_id"],
@@ -578,7 +578,9 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
         fields["prs"] = "\n".join(sorted(set(prs) | {p for p in known if p}))
     db.update(project_id, **fields)
     if chat and result.session_id and not result.is_error:
-        db.keep_conversation(chat_id, result.session_id, short_title(" ".join(prompt.split())), project["session_id"])
+        # Listed by the name the agent gave it, or failing that by its first message.
+        name = take_title(project["workdir"]) or short_title(" ".join(prompt.split()))
+        db.keep_conversation(chat_id, result.session_id, name, project["session_id"])
     outcome = outcome_of(mode, result.is_error, db.get(project_id)["prs"])
     if outcome != "done":
         await finish(outcome)
@@ -719,7 +721,7 @@ async def cmd_resume(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
     buttons = [
         # updated_at is "2026-12-26 20:15:12": the month, day, hour and minute are enough to tell them apart
-        [InlineKeyboardButton(f"{row['title']} \u00b7 {row['updated_at'][5:16]}"[:60], callback_data=f"resume:{row['id']}")]
+        [InlineKeyboardButton(f"{row['title'][:40]} \u00b7 {row['updated_at'][5:16]}", callback_data=f"resume:{row['id']}")]
         for row in rows
     ]
     await update.message.reply_text(

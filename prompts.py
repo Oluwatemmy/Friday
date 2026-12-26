@@ -115,6 +115,13 @@ Also write title.txt: one line holding a name of two to five words for this proj
 "Habit tracker" or "Freelance invoicing tools". No word like "research", "plan" or "project", and \
 no punctuation at the end. It becomes the project's name in the user's list."""
 
+# Added to the first message of a new conversation, so that /resume can list it by a name.
+NAME_CHAT = """
+
+[This message starts a new conversation. Besides answering it, write title.txt: one line holding \
+a name of two to five words for what the conversation is about, such as "Skills available" or \
+"Capital of Peru". Do not mention the file or the name in your answer.]"""
+
 REPORT = """Give me a progress report on this project. Look at the files in the working directory \
 and what you did so far. Do not change anything. Cover in under 15 lines: what is finished, what is \
 in progress or broken, what is left, the pull request links if any, and the next step you recommend."""
