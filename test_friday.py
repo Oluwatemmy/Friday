@@ -731,6 +731,25 @@ def test_plain_messages_go_to_the_open_project_or_else_to_the_conversation():
         shutil.rmtree(db.get_chat(9)["workdir"], ignore_errors=True)
 
 
+def test_build_runs_point_to_the_deploy_button_when_there_is_one():
+    import prompts
+
+    def appended(mode):
+        return agent.agent_options(str(config.ROOT), mode).system_prompt["append"]
+
+    old = config.DEPLOY_ENV
+    try:
+        config.DEPLOY_ENV = {"VERCEL_TOKEN": "v"}
+        assert appended("build").endswith(prompts.USE_DEPLOY_BUTTON)  # a follow-up cannot deploy: say how
+        for mode in agent.MODES:  # the deploy job itself, and stages with no button, are not told this
+            if mode != "build":
+                assert prompts.USE_DEPLOY_BUTTON not in appended(mode), mode
+        config.DEPLOY_ENV = {}
+        assert prompts.USE_DEPLOY_BUTTON not in appended("build")  # no token, no button to point at
+    finally:
+        config.DEPLOY_ENV = old
+
+
 if __name__ == "__main__":
     for name, check in list(globals().items()):
         if name.startswith("test_"):
