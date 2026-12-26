@@ -275,6 +275,7 @@ Day to day:
 | `/research <topic>` | Researches the topic and sends project ideas as buttons |
 | `/plan <idea>` | Skips research and plans your own idea |
 | `/projects` | Opens the menu of your saved projects |
+| `/rename <name>` | Gives the open project a new name. Its folder and repositories keep theirs |
 | `/chat` | Leaves the open project. Your messages go to the conversation again |
 | `/new` | Starts a fresh conversation. The earlier one is forgotten, apart from what you asked it to remember |
 | `/stop` | Stops the running job or reply. If several are running, it asks which one |
@@ -339,7 +340,7 @@ Things to know:
 
 ### The projects menu
 
-`/projects` lists your 20 most recent projects with their status. Tapping one opens it, so your messages go to it, and shows:
+`/projects` lists your 20 most recent projects with their status. A project started with `/research` or `/plan` is named by the agent in two to five words once its first run ends; until then it carries your own sentence. `/rename` changes the name of the open project at any time. Tapping one opens it, so your messages go to it, and shows:
 
 - its status, start time and last activity
 - what it is doing right now, if a job is running

@@ -79,6 +79,14 @@ When the plan is approved, each repository is created as a private GitHub reposi
 arrives as a pull request, so do not describe the repositories as local only.
 End with a summary of the plan in under 15 lines."""
 
+# Added to the first prompt of a project started with /research or /plan, where the only name it
+# has is the user's whole sentence.
+NAME_IT = """
+
+Also write title.txt: one line holding a name of two to five words for this project, such as \
+"Habit tracker" or "Freelance invoicing tools". No word like "research", "plan" or "project", and \
+no punctuation at the end. It becomes the project's name in the user's list."""
+
 REPORT = """Give me a progress report on this project. Look at the files in the working directory \
 and what you did so far. Do not change anything. Cover in under 15 lines: what is finished, what is \
 in progress or broken, what is left, the pull request links if any, and the next step you recommend."""
