@@ -101,6 +101,8 @@ Each has a check in `test_friday.py`. Do not weaken one without the owner asking
   That stage is refused the plain forms of deleting on a hosting account and of a paid Render plan.
 - A job's files reach the user only from `outbox/` in the project folder, after a job with a shell: plain
   files in that folder itself, never a link.
+- A project's pull request is merged only by the user's tap on the merge button, by the bot
+  itself with `gh pr merge`. No agent is told to merge, and one with a failed check is refused.
 - Pull requests never reach the deploy key, and repository code never runs as root.
 
 ## Helping the owner on the server
@@ -179,6 +181,7 @@ Ideas raised and not started. Ask the owner before building any of them:
 - Pull request watching against real GitHub: a message for a new comment, for a failed check and for a
   merge (with the Deploy button), with the server's fine-grained token.
 - `service.ps1 install` on a clean Windows machine.
+- The merge button against real GitHub, with the server's token.
 - Sending files and Android apps: a file left in `outbox/` arriving on Telegram, and an APK built
   by GitHub Actions, fetched from the `test-build` prerelease with the sandbox on and sent. The
   server's `GH_TOKEN` needs Workflows (write) and Actions (read) for it.
