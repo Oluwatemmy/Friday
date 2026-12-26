@@ -405,7 +405,7 @@ Project state (title, stage, status, session, folder, pull request links, last u
 
 - Jobs do not survive a restart. When the bot starts again it tells you which projects were cut off, and a reply to the project continues it from its saved session.
 - The bot must be running on your computer to respond. There is no hosted mode. The background script is Windows only; on a Linux server use the systemd unit.
-- The bot tells you about new review comments and failed checks, but a fix still starts with your tap. It looks every `PR_WATCH_MINUTES`, so the message can be that late, and a comment made in the few minutes after a fix job ends may go unannounced.
+- The bot tells you about new review comments, failed checks and merges, but a fix or a deploy still starts with your tap. It looks every `PR_WATCH_MINUTES`, so the message can be that late, and a comment made in the few minutes after a fix job ends may go unannounced.
 - It is built for one person. There are no accounts, roles or shared projects.
 
 ## Troubleshooting
@@ -415,6 +415,7 @@ Project state (title, stage, status, session, folder, pull request links, last u
 | `Set TELEGRAM_BOT_TOKEN and ALLOWED_USER_ID in .env` | Create `.env` from `.env.example` and fill in both values |
 | The bot does not answer | Check that `python bot.py` is still running and that `ALLOWED_USER_ID` is your own id |
 | A question was sent to a project, not answered | A project is open. Send `/chat`, then ask again |
+| You asked a project to deploy and it said it cannot reach Vercel or Render | A message to a project is a build, which never holds the hosting tokens. Tap **Deploy** on the project |
 | `I am still answering your last message` | Wait for the reply, or send `/stop`, then send it again |
 | `The GitHub CLI (gh) is not installed` | Install it from [cli.github.com](https://cli.github.com/), then run `gh auth login` |
 | `The GitHub CLI is not logged in` | Run `gh auth login`. On a server, the token in `GH_TOKEN` is missing or has expired: create a new one, put it in `.env` and restart the bot |

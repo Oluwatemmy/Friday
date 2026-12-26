@@ -31,6 +31,17 @@ The conversation is a hidden row in the same table with the stage `chat`. A plai
 to the open project (the `active` table), or to the conversation when none is open. Its agent
 gets two in-process tools, `start_research` and `start_plan`, defined in `agent.py`.
 
+A deploy starts only from the **Deploy** button and puts `main` online, never a branch. A
+follow-up message to a built project runs as a build: it holds no hosting token and, with the
+sandbox on, cannot reach the hosting services, so its prompt tells it to send the user to the
+button. The backend on Render follows `main` by itself after the first deploy. The frontend on
+Vercel does not, because Vercel's free plan cannot follow a repository owned by a GitHub
+organization: it is uploaded again on each deploy.
+
+A background loop looks at each project's open pull requests every `PR_WATCH_MINUTES` and sends
+a message for a new review comment or a failed check (with the fix button) and for a merge
+(with the Deploy button). A merged or closed pull request is not looked at again.
+
 ## Working on it
 
 ```
@@ -118,6 +129,41 @@ and Linux less, so explain each step plainly: what it does and what to expect.
     in Render's dashboard.
   When one runs out, the Deploy job reports that the service refused it. Renew it the same way
   as `GH_TOKEN`, and update the date here.
+
+## Where the work stands
+
+Last updated 2026-12-26. Change this section in any pull request that makes it out of date.
+
+Done and running on the server:
+
+- The conversation: plain messages, `/chat`, `/new`, and research or a plan started from plain
+  words. It answers as Friday and gives projects short titles.
+- A first real deploy of a test project with two repositories (a notes app: backend and
+  frontend), with the sandbox on.
+- Deploys put `main` online, and the button refuses until a first pull request is merged.
+- A build that is asked to deploy points to the Deploy button.
+- A message for a merged pull request, with the Deploy button.
+- Pull requests are looked at every 2 minutes by default.
+
+Next, in this order. Each step proves lines of "Not yet proven":
+
+1. Tap **Deploy** on the notes test project. Its backend was first deployed from a build branch,
+   so this is the first test of moving a Render service to `main`, and of a second deploy that
+   updates what `DEPLOY.md` lists. If Render refuses the field names, correct `prompts.DEPLOY`.
+2. Send that project a small change so that it opens a new pull request. Leave a review comment
+   on it: a message with the fix button should arrive within `PR_WATCH_MINUTES`.
+3. Tap the fix button: the first run of the fix job against a real review comment.
+4. Merge the pull request: a message with the Deploy button should arrive. Tap it.
+5. Remove the proven lines below, in the pull request that records the result.
+
+Ideas raised and not started. Ask the owner before building any of them:
+
+- Have `prompts.BUILD` add a test workflow to each repository it creates. Without one there are
+  no checks, so the failed-check message cannot be tested on Friday's own projects.
+- Queue a message sent to the conversation while it is busy, in place of refusing it.
+- A fully automatic frontend deploy. A GitHub Actions workflow in each frontend repository would
+  do it, but the account-wide Vercel token would be stored outside Friday. The owner chose the
+  merge message with the Deploy button over this.
 
 ## Not yet proven
 
