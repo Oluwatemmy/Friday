@@ -50,8 +50,8 @@ CHAT_MODEL = os.environ.get("CHAT_MODEL") or CLAUDE_MODEL
 MAX_TURNS = int(os.environ.get("MAX_TURNS") or 200)
 JOB_TIMEOUT_MINUTES = int(os.environ.get("JOB_TIMEOUT_MINUTES") or 180)
 MAX_CONCURRENT_JOBS = int(os.environ.get("MAX_CONCURRENT_JOBS") or 2)
-# How often to look at open pull requests for new review comments and failed checks. 0: never.
-PR_WATCH_MINUTES = int(os.environ.get("PR_WATCH_MINUTES") or 10)
+# How often to look at open pull requests for new review comments, failed checks and merges. 0: never.
+PR_WATCH_MINUTES = int(os.environ.get("PR_WATCH_MINUTES") or 2)
 WORKSPACE_DIR = (DATA_DIR / os.environ.get("WORKSPACE_DIR", "workspace")).resolve()
 DB_PATH = DATA_DIR / "friday.db"
 LOG_PATH = DATA_DIR / "friday.log"

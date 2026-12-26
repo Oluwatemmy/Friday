@@ -102,7 +102,7 @@ All settings live in `.env`.
 | `CHAT_MODEL` | No | `CLAUDE_MODEL` | Model for the conversation only, for example a faster one. Jobs keep `CLAUDE_MODEL` |
 | `MAX_TURNS` | No | `200` | Most agent turns allowed in one run |
 | `JOB_TIMEOUT_MINUTES` | No | `180` | A job is stopped after this many minutes. Reply to continue it |
-| `PR_WATCH_MINUTES` | No | `10` | How often the bot looks at the open pull requests it made, for new review comments, failed checks and merges. `0` turns it off |
+| `PR_WATCH_MINUTES` | No | `2` | How often the bot looks at the open pull requests it made, for new review comments, failed checks and merges. `0` turns it off |
 | `MAX_CONCURRENT_JOBS` | No | `2` | How many projects may work at the same time. Progress reports and conversation replies are not counted |
 | `GH_TOKEN` | No | | A fine-grained GitHub token used instead of `gh auth login`. Meant for a server |
 | `GITHUB_OWNER` | No | | Create repositories under this organization instead of your personal account |
