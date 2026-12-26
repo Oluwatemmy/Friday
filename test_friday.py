@@ -771,6 +771,69 @@ def test_plain_messages_go_to_the_open_project_or_else_to_the_conversation():
         shutil.rmtree(db.get_chat(9)["workdir"], ignore_errors=True)
 
 
+def test_images_and_voice_notes_arrive_as_messages():
+    import asyncio
+    import shutil
+    from types import SimpleNamespace
+
+    assert "GROQ_API_KEY" not in os.environ  # the transcription key is kept from the agents too
+    runs, sent = [], []
+
+    async def fake_start(context, chat_id, project_id, mode, prompt):
+        runs.append((project_id, mode, prompt))
+
+    async def reply(text):
+        sent.append(text)
+
+    class Upload(SimpleNamespace):
+        async def get_file(self):
+            return self
+
+        async def download_to_drive(self, path):
+            Path(path).write_bytes(b"picture")
+
+        async def download_as_bytearray(self):
+            return bytearray(b"sound")
+
+    def message(**fields):
+        fields = {"photo": (), "document": None, "voice": None, "audio": None, "caption": None, **fields}
+        return SimpleNamespace(effective_chat=SimpleNamespace(id=61), message=SimpleNamespace(reply_text=reply, **fields))
+
+    async def heard(audio):
+        assert audio == b"sound"
+        return "plan a habit tracker"
+
+    real = bot.start_stage, bot.transcribe, config.GROQ_API_KEY
+    bot.start_stage, bot.transcribe = fake_start, heard
+    try:
+        # A photo with nothing open goes to the conversation, saved inside its own folder.
+        small, large = Upload(file_unique_id="a1"), Upload(file_unique_id="b2")
+        asyncio.run(bot.on_image(message(photo=(small, large), caption="what is this?"), None))
+        chat = db.get_chat(61)
+        assert (Path(chat["workdir"]) / "uploads" / "b2.jpg").read_bytes() == b"picture"
+        assert runs[-1][:2] == (chat["id"], "chat")
+        assert runs[-1][2].startswith("what is this?") and "uploads/b2.jpg" in runs[-1][2]
+        # An image sent as a file goes to the open project. Its own name is not used, only a plain extension.
+        pid = bot.new_project(61, "shop", "plan")
+        db.update(pid, session_id="s1")
+        for file_name, saved in (("../../x.PNG", "c3.png"), ("x.p/../ng", "c3.jpg")):
+            asyncio.run(bot.on_image(message(document=Upload(file_unique_id="c3", file_name=file_name)), None))
+            assert (Path(db.get(pid)["workdir"]) / "uploads" / saved).is_file()
+            assert runs[-1][:2] == (pid, "plan") and f"uploads/{saved}" in runs[-1][2]
+
+        config.GROQ_API_KEY = ""  # no key: the voice note is answered, and nothing is started
+        count = len(runs)
+        asyncio.run(bot.on_voice(message(voice=Upload()), None))
+        assert len(runs) == count and "GROQ_API_KEY" in sent[-1]
+        config.GROQ_API_KEY = "k"  # with one: the words are shown back and handed on as typed text
+        asyncio.run(bot.on_voice(message(voice=Upload()), None))
+        assert runs[-1] == (pid, "plan", "plan a habit tracker") and "plan a habit tracker" in sent[-1]
+    finally:
+        bot.start_stage, bot.transcribe, config.GROQ_API_KEY = real
+        for project in (db.get_chat(61), *db.list_for(61)):
+            shutil.rmtree(project["workdir"], ignore_errors=True)
+
+
 def test_build_runs_point_to_the_deploy_button_when_there_is_one():
     import prompts
 

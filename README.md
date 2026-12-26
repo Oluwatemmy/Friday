@@ -28,6 +28,7 @@ flowchart LR
 ## Features
 
 - **Conversation.** Any message is answered like a personal assistant would, with web search when it needs current facts. Say "research invoicing tools for freelancers" or "plan a habit tracker" and it starts that project for you, no command needed.
+- **Images and voice notes.** Send a screenshot or a photo, with or without a caption, and it looks at it. Send a voice note and it is turned into text and treated as if you had typed it.
 - **Research.** Searches the web for existing products, gaps and complaints, then sends 3 to 6 project ideas as buttons along with the full findings as a file.
 - **Planning.** Writes a `PLAN.md` covering scope, tech stack, architecture, repositories and an ordered task list. Nothing is built until you approve it.
 - **Building.** Creates private GitHub repositories, implements the plan on a branch, runs the code and its tests, and opens a pull request for each repository.
@@ -103,6 +104,7 @@ All settings live in `.env`.
 | `MAX_TURNS` | No | `200` | Most agent turns allowed in one run |
 | `JOB_TIMEOUT_MINUTES` | No | `180` | A job is stopped after this many minutes. Reply to continue it |
 | `PR_WATCH_MINUTES` | No | `2` | How often the bot looks at the open pull requests it made, for new review comments, failed checks and merges. `0` turns it off |
+| `GROQ_API_KEY` | No | | Lets the bot listen to voice notes. A free key from [console.groq.com](https://console.groq.com/keys). Each voice note's audio is sent to Groq to be turned into text |
 | `MAX_CONCURRENT_JOBS` | No | `2` | How many projects may work at the same time. Progress reports and conversation replies are not counted |
 | `GH_TOKEN` | No | | A fine-grained GitHub token used instead of `gh auth login`. Meant for a server |
 | `GITHUB_OWNER` | No | | Create repositories under this organization instead of your personal account |
@@ -284,6 +286,10 @@ Day to day:
 With no project open, every message goes to the conversation. It can search the web, read pages you link, and keep notes when you ask it to remember something. It cannot run commands or build anything.
 
 When you ask it to research a topic for project ideas, or to plan a project, it starts that as a project, exactly as `/research` and `/plan` do. Starting or opening a project **opens** it: from then on your messages are follow-ups to that project. Send `/chat`, or tap **Back to chat** on the project's card, to return to the conversation. A project that is working keeps working after you leave it and still reports when it is done.
+
+**Images.** A photo, a screenshot or an image sent as a file goes wherever your text would: to the open project, or to the conversation. It is saved in that project's folder under `uploads/` and the agent opens it. Write what you want in the caption; without one it is asked to look at the image.
+
+**Voice notes.** With `GROQ_API_KEY` set, a voice note or an audio file is turned into text by Groq's Whisper model. The bot shows you the text it heard, then treats it as a typed message. Without the key it says so. Other kinds of message (videos, stickers, other files) are answered with a line saying it cannot open them.
 
 Each reply is a full agent run, so expect a few seconds before it answers. One reply at a time: a message sent while it is still answering is refused, not queued.
 

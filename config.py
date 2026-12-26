@@ -28,6 +28,8 @@ _load_env_file()
 # Taken out of the environment so the agent's shell commands do not inherit it.
 TELEGRAM_BOT_TOKEN = os.environ.pop("TELEGRAM_BOT_TOKEN", "")
 ALLOWED_USER_ID = int(os.environ.get("ALLOWED_USER_ID") or 0)
+# Optional: a Groq key, used only to turn a voice note into text. Kept from the agents likewise.
+GROQ_API_KEY = os.environ.pop("GROQ_API_KEY", "")
 
 # Optional: where the Deploy button may put a built project. Each service is used only when its
 # token is set. Like the bot token, they are taken out of the environment: only the deploy
