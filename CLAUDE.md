@@ -18,6 +18,7 @@ The local folder may still be called `buildbot`, the project's old name. The rep
 | `db.py` | Project state in SQLite |
 | `config.py` | Settings from `.env`. `FRIDAY_DATA` chooses where `.env`, the database, the log and the workspace live |
 | `test_friday.py` | Every check, as plain functions with `assert` |
+| `CHANGELOG.md` | What changed, newest first, one line per pull request |
 | `service.ps1` | Background task on Windows |
 | `deploy/friday.service` | systemd unit for the Linux server |
 | `deploy/friday-deploy` | The deploy script. Runs on the server as root |
@@ -40,6 +41,20 @@ button. The backend on Render follows `main` by itself after the first deploy. T
 Vercel does not, because Vercel's free plan cannot follow a repository owned by a GitHub
 organization: it is uploaded again on each deploy.
 
+A message is not only text. A photo or an image file is saved under `uploads/` in the folder of
+whoever gets the message, and the prompt names it for the agent's Read tool. A voice note is
+turned into text by Groq (`GROQ_API_KEY`, in the bot process only), shown back, and handled as
+typed. Any other kind of message gets a one-line refusal.
+
+Names come from the agent. The first run of a `/research` or `/plan` project, and the first
+message of a new conversation, are asked to write two to five words to `title.txt`, which the
+bot reads once and removes. `/rename` changes a project's name by hand.
+
+A built project's pull requests get buttons from `pr_buttons` in `bot.py`: merge and fix while
+one is open, **Deploy** once none is. The bot merges on the user's tap; no agent does. A job
+with a shell can leave files in `outbox/`, which are sent on Telegram after its last message:
+this is how an Android APK, built by GitHub Actions in the app's repository, reaches the user.
+
 A background loop looks at each project's open pull requests every `PR_WATCH_MINUTES` and sends
 a message for a new review comment or a failed check (with the fix button) and for a merge
 (with the Deploy button). A merged or closed pull request is not looked at again.
@@ -61,6 +76,9 @@ The tests need no `.env`, no network and no framework. They must pass before eve
   plainly when a change can only be confirmed on the server.
 - **Check the SDK, do not remember it.** Before using a `claude-agent-sdk` option or field,
   read its name in the installed package under `.venv`.
+- **Update `README.md`, `CHANGELOG.md` and this file in every pull request**, and after work
+  done by hand on the server. The changelog gets one line, under the day's date. README: behaviour, settings, setup steps. This file: how it works, the enforced
+  rules, "Where the work stands" and "Not yet proven". The owner asked for this on 2026-12-26.
 - **Keep it small.** Standard library first, no new dependency for what a few lines do, no
   abstractions for one use. Non-trivial logic gets one check in `test_friday.py`.
 - **Files under `deploy/` and `.github/workflows/` use Unix line endings** (`.gitattributes`
@@ -117,6 +135,13 @@ and Linux less, so explain each step plainly: what it does and what to expect.
   variables to split long commands.
 - Other software runs on the same server. Do not stop, restart or change anything that is
   not Friday's.
+- There is no `claude` command on the server. The copy Friday runs is inside its Python
+  package, at `.venv/lib/python3.14/site-packages/claude_agent_sdk/_bundled/claude` under
+  `/home/friday/current`. Run it as the `friday` user for anything Claude Code's own command
+  line does, such as `plugin install <name>` and `plugin list`.
+- Installed for the `friday` user on 2026-12-26, from the built-in plugin directory:
+  `frontend-design` and `superpowers`. They live in `/home/friday/.claude/plugins`, outside the
+  release folders, so a deploy keeps them. The conversation listed their skills when asked.
 
 ## Things that expire
 
@@ -133,6 +158,8 @@ and Linux less, so explain each step plainly: what it does and what to expect.
     access after it is made: to add a permission, make a new token and delete the old one.
   - `RENDER_API_KEY` is scoped to services, deploys, monitoring and workspaces. Check its expiry
     in Render's dashboard.
+- **`GROQ_API_KEY`**, for voice notes, in the same `.env`. Its expiry was not recorded: check
+  Groq's console. Without a working key the bot says it cannot turn the voice note into text.
   When one runs out, the Deploy job reports that the service refused it. Renew it the same way
   as `GH_TOKEN`, and update the date here.
 
@@ -144,23 +171,28 @@ Done and running on the server:
 
 - The conversation: plain messages, `/chat`, `/new`, and research or a plan started from plain
   words. It answers as Friday and gives projects short titles.
-- A first real deploy of a test project with two repositories (a notes app: backend and
-  frontend), with the sandbox on.
-- Deploys put `main` online, and the button refuses until a first pull request is merged.
-- A build that is asked to deploy points to the Deploy button.
-- A message for a merged pull request, with the Deploy button.
-- Pull requests are looked at every 2 minutes by default.
+- Deploys of the notes test project (two repositories), with the sandbox on: a first deploy, and
+  later ones from `main` after a merge that updated what was already online.
+- A follow-up to a built project opening a new pull request, and the message for its merge with
+  the Deploy button.
+- `/resume` listing a conversation.
+- The `frontend-design` and `superpowers` plugins reaching a job.
+
+Merged on 2026-12-26 and waiting for a first real use (see "Not yet proven"): images, voice
+notes, agent-written names, `/rename`, the merge button, files from `outbox/` and Android APKs.
 
 Next, in this order. Each step proves lines of "Not yet proven":
 
-1. Tap **Deploy** on the notes test project. Its backend was first deployed from a build branch,
-   so this is the first test of moving a Render service to `main`, and of a second deploy that
-   updates what `DEPLOY.md` lists. If Render refuses the field names, correct `prompts.DEPLOY`.
-2. Send that project a small change so that it opens a new pull request. Leave a review comment
-   on it: a message with the fix button should arrive within `PR_WATCH_MINUTES`.
-3. Tap the fix button: the first run of the fix job against a real review comment.
-4. Merge the pull request: a message with the Deploy button should arrive. Tap it.
-5. Remove the proven lines below, in the pull request that records the result.
+1. In the conversation: send a screenshot with a caption, then a voice note. Send `/new`, ask
+   something, and check `/resume` shows it under a short name. Tap it and carry on.
+2. Open the notes test project and send `/rename Notes app`.
+3. Send that project a small change. Under the result, tap **Merge the pull request**, then
+   **Deploy** in the reply. The deploy's result should carry no buttons.
+4. Send it another change and leave a review comment on the new pull request: a message with
+   the fix button should arrive within `PR_WATCH_MINUTES`. Tap it.
+5. Ask for a small Android app, approve the plan, and wait for the APK on Telegram. Ask for a
+   change and install the second APK over the first.
+6. Remove the proven lines below, in the pull request that records the result.
 
 Ideas raised and not started. Ask the owner before building any of them:
 
@@ -178,18 +210,16 @@ Ideas raised and not started. Ask the owner before building any of them:
   `"autoDeployTrigger": "commit"` (names taken from Render's API reference, never run), and the
   refusal to deploy before a first merge.
 - The fix job against real review comments.
-- Pull request watching against real GitHub: a message for a new comment, for a failed check and for a
-  merge (with the Deploy button), with the server's fine-grained token.
+- Pull request watching against real GitHub, in part. The message for a merge has arrived, with
+  the Deploy button. Not seen yet: a message for a new comment and for a failed check.
 - `service.ps1 install` on a clean Windows machine.
-- The merge button against real GitHub, with the server's token.
+- The merge button against real GitHub, with the server's token, and a deploy result that
+  carries no buttons.
 - Sending files and Android apps: a file left in `outbox/` arriving on Telegram, and an APK built
   by GitHub Actions, fetched from the `test-build` prerelease with the sandbox on and sent. The
-  server's `GH_TOKEN` needs Workflows (write) and Actions (read) for it.
-- Merged on 2026-12-26 and not yet tried in a real chat: an image, a voice note through Groq,
-  `title.txt` naming a new project, `/rename`, and `/resume` reopening an earlier session.
-- The deploy stage, in part. A first deploy has worked, with the sandbox on: a database on
-  Supabase, a backend on Render and a frontend on Vercel, from a project with two repositories.
-  Never run yet: a second deploy that updates what `DEPLOY.md` lists, a deploy from `main` after
-  the pull request is merged, and the refusal of a delete or of a paid Render plan.
+  server's `GH_TOKEN` already has Workflows (write) and Actions (read).
+- Not yet tried in a real chat: an image, a voice note through Groq, `title.txt` naming a new
+  project or a new conversation, `/rename`, and `/resume` reopening an earlier session.
+- The deploy stage, in part. Never run yet: the refusal of a delete or of a paid Render plan.
 
 Remove a line from this list in the pull request that proves it.

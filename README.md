@@ -25,6 +25,8 @@ flowchart LR
 - [Limitations](#limitations)
 - [Troubleshooting](#troubleshooting)
 
+What changed and when is in [CHANGELOG.md](CHANGELOG.md).
+
 ## Features
 
 - **Conversation.** Any message is answered like a personal assistant would, with web search when it needs current facts. Say "research invoicing tools for freelancers" or "plan a habit tracker" and it starts that project for you, no command needed.
@@ -196,6 +198,19 @@ Two things behave differently inside the sandbox:
 
 - **Only Python and Node package hosts are allowed by default.** A project in another language needs its package hosts added to `SANDBOX_EXTRA_DOMAINS`, for example `crates.io static.crates.io` for Rust or `proxy.golang.org sum.golang.org` for Go.
 - **Each sandboxed command gets its own private network.** A server started in one command cannot be called from another. To test a running server, the agent has to start it and call it within the same command.
+
+#### Skills and plugins on a server
+
+The agent gets every skill and plugin installed for the user Friday runs as. A server has no `claude` command, but Friday's Python package carries its own copy, and that copy installs plugins. As root:
+
+```
+c=/home/friday/current/.venv/lib/python3.14
+c=$c/site-packages/claude_agent_sdk/_bundled/claude
+su - friday -c "$c plugin install frontend-design"
+su - friday -c "$c plugin list"
+```
+
+Change `python3.14` to the server's Python version; `find /home/friday/current/ -name claude -path '*_bundled*'` prints the exact path. Plugins are kept in `/home/friday/.claude/plugins`, so a deploy does not remove them, and the next job uses them without a restart. To check, ask the bot in the conversation which skills it has. Each installed skill adds to what every job reads, so install the ones that change what gets built.
 
 ### Automatic deploy on merge to main
 
