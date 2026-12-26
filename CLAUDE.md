@@ -111,6 +111,9 @@ and Linux less, so explain each step plainly: what it does and what to expect.
 ## Not yet proven
 
 - The rollback after an unhealthy restart.
+- Production following `main`: a Render service made with, or moved to, `"branch": "main"` and
+  `"autoDeployTrigger": "commit"` (names taken from Render's API reference, never run), and the
+  refusal to deploy before a first merge.
 - The fix job against real review comments.
 - Pull request watching against real GitHub: a message for a new comment and for a failed check,
   with the server's fine-grained token.

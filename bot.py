@@ -206,6 +206,16 @@ def pr_state(url: str) -> dict | None:
     }
 
 
+def none_merged(prs: str) -> bool:
+    """True when GitHub confirms that not one of these pull requests has been merged.
+
+    A deploy puts main online, and until the first merge main holds only a README. When GitHub
+    cannot be read the answer is False: deploying main is never unsafe, at worst pointless.
+    """
+    pulls = [gh_json(f"repos/{match[1]}/pulls/{match[0].rsplit('/', 1)[1]}") for match in PR_URL.finditer(prs or "")]
+    return bool(pulls) and all(isinstance(pull, dict) and pull.get("merged") is False for pull in pulls)
+
+
 def pr_news(seen: dict | None, now: dict) -> tuple[list[str], dict]:
     """What is new on a pull request since it was last looked at, and what to remember.
 
@@ -816,6 +826,13 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 chat_id,
                 "This project cannot be deployed right now: it needs a finished build with a pull request, "
                 "and at least one of VERCEL_TOKEN, RENDER_API_KEY and SUPABASE_ACCESS_TOKEN set in .env.",
+            )
+            return
+        if await asyncio.to_thread(none_merged, project["prs"]):
+            await context.bot.send_message(
+                chat_id,
+                "Not started. A deploy puts main online, and none of this project's pull requests is merged yet. "
+                "Merge them on GitHub, then tap Deploy again.",
             )
             return
         services = "\n".join(f"- {config.DEPLOY_SERVICES[name]}: {name}" for name in config.DEPLOY_ENV)

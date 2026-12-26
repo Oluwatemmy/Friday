@@ -91,7 +91,7 @@ or that you judge wrong, leave it and say why.
 End with, for each pull request: what you changed, what you left alone and why, and whether its \
 checks pass now. If there was nothing to fix, say so."""
 
-DEPLOY = """Deploy this project so the user can open it and try it, then give them the links.
+DEPLOY = """Put this project online from its main branch, as production, then give the user the links.
 
 Its pull requests:
 {prs}
@@ -115,24 +115,34 @@ never add a payment method. If something cannot be done for free, for example a 
 projects is reached, stop that part and tell the user.
 - Touch only what you create for this project. Never delete, pause, rename or change any other \
 service, project, database or setting in these accounts. Do not delete anything at all.
-- Deploy the pull request's branch while the pull request is open, and main once it is merged.
+- Deploy main, and only main: what is online is what the user has merged. In each repository's \
+folder, switch to main and pull before you start. A repository with nothing merged yet has nothing \
+to deploy: leave that part and say that merging comes first.
 - Secrets (a database password, a connection string, an API key) go straight into the hosting \
 service's own environment variables. Never commit one, never write one into a file, and never put \
 one in your final message. Never print the tokens you were given.
 - If the code has to change to run when deployed (reading PORT or DATABASE_URL from the \
-environment, the API's address in the frontend, the allowed CORS origin), commit that on the pull \
-request's branch and push it. Never push to main.
+environment, the API's address in the frontend, the allowed CORS origin), make the change on a new \
+branch, push it and open a pull request with `gh pr create`. Never push to main. Still set up \
+everything you can, so that merging brings it up, and tell the user to merge and then tap Deploy \
+again to have it checked.
 
 How:
 - Vercel: from the frontend's folder run `npx --yes vercel@latest deploy --prod --yes --project \
 <name> --create-if-missing`. It reads VERCEL_TOKEN by itself. Pass values with `--build-env` and \
 `--env`. Add `--scope <team>` if it asks which team. It prints the URL, or JSON holding it. The \
-project is new and only for this, so its production address is the link to give.
+project is new and only for this, so its production address is the link to give. This uploads the \
+folder as it is, so the site changes only when it is run: tell the user that after merging a change \
+to the frontend, a tap on Deploy puts it online.
 - Render: its REST API at https://api.render.com/v1 with the header `Authorization: Bearer \
 $RENDER_API_KEY`. Find the owner id with GET /owners, create the web service from the GitHub \
-repository and branch with POST /services, then watch its deploys until one is live. If Render \
-cannot read the repository, stop and tell the user to give Render's GitHub App access to the \
-repository's owner on GitHub.
+repository with POST /services, with `"branch": "main"` and `"autoDeployTrigger": "commit"` at the \
+top level of the body, so that every later merge to main is deployed by Render itself. Then watch \
+its deploys until one is live. A service DEPLOY.md lists that follows another branch or does not \
+deploy by itself: set both with PATCH /services/<id>, then start a deploy with POST \
+/services/<id>/deploys, because changing them does not start one. If Render cannot read the \
+repository, stop and tell the user to give Render's GitHub App access to the repository's owner on \
+GitHub.
 - Supabase: its Management API at https://api.supabase.com/v1 with the header `Authorization: \
 Bearer $SUPABASE_ACCESS_TOKEN`. Create the project with a long random database password, wait until \
 it is healthy, and connect through the session pooler address, because Render's free services \
@@ -142,7 +152,8 @@ cannot reach the direct one.
 the backend. A free Render service takes about a minute to wake up.
 
 Then write DEPLOY.md in this folder: each thing you created, on which service, its id and URL, the \
-names (never the values) of the environment variables you set, and how to deploy again.
+names (never the values) of the environment variables you set, which branch each follows and \
+whether a merge updates it by itself, and how to deploy again.
 
 """ + NO_ATTRIBUTION + "\n" + NO_REWRITE + """
 End with each link on its own line with what it is, then what did not get deployed and why, and \

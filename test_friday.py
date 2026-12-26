@@ -586,6 +586,9 @@ def test_deploy_stage_cannot_delete_or_buy():
         'curl -s https://api.render.com/v1/owners -H "Authorization: Bearer $RENDER_API_KEY"',
         """curl -X POST https://api.render.com/v1/services -d '{"plan": "free"}'""",
         "npx --yes vercel@latest deploy --prod --yes --project notes-web --create-if-missing",
+        # moving its own service to main, and starting a deploy of it
+        """curl -X PATCH https://api.render.com/v1/services/srv-1 -d '{"branch": "main", "autoDeployTrigger": "commit"}'""",
+        "curl -X POST https://api.render.com/v1/services/srv-1/deploys",
         "git rm old.txt && rm -rf node_modules",
         "curl -X DELETE http://localhost:8000/notes/1",  # the project's own API, not a hosting account
     ]
@@ -607,8 +610,22 @@ def test_deploy_stage_cannot_delete_or_buy():
     text = prompts.DEPLOY.format(prs="https://github.com/me/app/pull/1", services="- Vercel: VERCEL_TOKEN")
     text = " ".join(text.split())
     for rule in ("Free plans only", "Do not delete anything at all", "Never push to main",
-                 "never put one in your final message"):
+                 "never put one in your final message", "Deploy main, and only main"):
         assert rule in text, rule
+
+
+def test_deploy_waits_for_a_first_merge():
+    pulls = {"repos/me/api/pulls/1": {"merged": True}, "repos/me/web/pulls/1": {"merged": False}}
+    real, bot.gh_json = bot.gh_json, lambda path: pulls.get(path)
+    api, web = "https://github.com/me/api/pull/1", "https://github.com/me/web/pull/1"
+    try:
+        assert bot.none_merged(web)  # main holds only a README: nothing to put online
+        assert not bot.none_merged(api)
+        assert not bot.none_merged(api + "\n" + web)  # one part is merged: deploy that part
+        assert not bot.none_merged("https://github.com/me/gone/pull/3")  # unreadable: do not stand in the way
+        assert not bot.none_merged("") and not bot.none_merged(None)
+    finally:
+        bot.gh_json = real
 
 
 def test_agent_markdown_becomes_telegram_formatting():
