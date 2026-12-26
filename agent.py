@@ -19,7 +19,7 @@ from claude_agent_sdk import (
 )
 
 import config
-from prompts import CHAT, SYSTEM_APPEND, USE_DEPLOY_BUTTON
+from prompts import CHAT, SEND_FILES, SYSTEM_APPEND, USE_DEPLOY_BUTTON
 
 READ_ONLY_TOOLS = ["WebSearch", "WebFetch", "Read", "Write", "Edit", "Glob", "Grep", "Skill"]
 
@@ -268,7 +268,7 @@ def chat_server(start: Callable[[str, str, str], Awaitable[str]]):
 
 def agent_options(cwd: str, mode: str, resume: str | None = None, chat_tools=None) -> ClaudeAgentOptions:
     chat = mode == "chat"
-    append = SYSTEM_APPEND + (CHAT if chat else "")
+    append = SYSTEM_APPEND + (CHAT if chat else "") + (SEND_FILES if mode == "build" else "")
     if mode == "build" and config.DEPLOY_ENV:  # there is a Deploy button to point at
         append += USE_DEPLOY_BUTTON
     return ClaudeAgentOptions(

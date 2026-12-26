@@ -328,6 +328,31 @@ async def after_plan(bot, chat_id: int, project, result: AgentResult) -> None:
     await bot.send_message(chat_id, "Approve to start building, or reply with changes. /chat leaves the project.")
 
 
+SEND_LIMIT = 45 * 1024 * 1024  # Telegram refuses a file from a bot above 50 MB
+
+
+async def send_outbox(bot, chat_id: int, workdir: str) -> None:
+    """Send the user the files a job left for them in outbox/, then empty it.
+
+    Only plain files in the folder itself: a link could point at a file outside the project.
+    """
+    folder = Path(workdir) / "outbox"
+    if not folder.is_dir():
+        return
+    for path in sorted(folder.iterdir()):
+        if path.is_symlink() or not path.is_file():
+            continue
+        try:
+            if path.stat().st_size > SEND_LIMIT:
+                await bot.send_message(chat_id, f"{path.name} is too large to send on Telegram.")
+            else:
+                await bot.send_document(chat_id, path, read_timeout=300, write_timeout=300)
+        except (TelegramError, OSError) as exc:
+            log.exception("Could not send %s", path)
+            await bot.send_message(chat_id, f"I could not send {path.name}: {exc}")
+    shutil.rmtree(folder, ignore_errors=True)
+
+
 async def after_build(bot, chat_id: int, project, result: AgentResult) -> None:
     rows = []
     if can_fix(project):
@@ -335,6 +360,7 @@ async def after_build(bot, chat_id: int, project, result: AgentResult) -> None:
     if can_deploy(project):
         rows.append([InlineKeyboardButton("Deploy", callback_data=f"deploy:{project['id']}")])
     await send_long(bot, chat_id, result.text, reply_markup=InlineKeyboardMarkup(rows) if rows else None)
+    await send_outbox(bot, chat_id, project["workdir"])
 
 
 async def after_chat(bot, chat_id: int, project, result: AgentResult) -> None:
