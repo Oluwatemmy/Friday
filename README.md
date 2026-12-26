@@ -34,7 +34,7 @@ flowchart LR
 - **Follow-ups in plain language.** While a project is open, any message you send continues it: "use Postgres instead", "fix the failing test". `/chat` takes you back to the conversation.
 - **Your skills come along.** Every skill and plugin skill installed in your Claude Code is available to the agent in each stage.
 - **Fixes its own pull requests.** One tap sends the agent back to address review comments and failing checks on the pull requests it opened.
-- **Deploys what it built.** One tap puts a built project online, on free plans, and sends you the links: the database on Supabase, the backend on Render, the frontend on Vercel.
+- **Deploys what it built.** Once you have merged, one tap puts a project's `main` branch online, on free plans, and sends you the links: the database on Supabase, the backend on Render, the frontend on Vercel. After that the backend follows `main` by itself.
 - **Watches its pull requests.** When a pull request it opened gets a new review comment or a failed check, it tells you, with the fix button attached.
 - **Runs in the background.** On Windows it can start at logon with no window and restart itself if it dies. On a Linux server it runs under systemd, with an optional sandbox for build commands.
 - **Several projects at once.** Each project keeps its own folder, stage and Claude session, and you switch between them from a menu.
@@ -299,7 +299,7 @@ Each reply is a full agent run, so expect a few seconds before it answers. One r
 
 ### Deploying a project
 
-Once a project is built, **Deploy** puts it online so you can try it before you merge. The button appears when at least one of the three tokens below is set, and each service is used only if its token is set.
+Once a project is built and you have merged its pull request, **Deploy** puts its `main` branch online. What is online is what you merged, as with any production site. The button appears when at least one of the three tokens below is set, and each service is used only if its token is set. Tapped before anything is merged, it tells you to merge first.
 
 | Service | Used for | Token | Where to make it |
 |---|---|---|---|
@@ -316,7 +316,7 @@ What a deploy does:
 
 1. Works out what the project needs: a database, a backend, a frontend, or any mix.
 2. Creates them in that order, because the backend needs the database's address and the frontend needs the backend's.
-3. Deploys the pull request's branch while it is open, and `main` once it is merged.
+3. Deploys `main`. A repository with nothing merged yet is left out, and the reply says so.
 4. Checks that each address answers and that the frontend reaches the backend.
 5. Writes `DEPLOY.md` in the project folder with what it created, so the next deploy updates those and does not create copies.
 6. Sends you each link.
@@ -324,6 +324,9 @@ What a deploy does:
 Things to know:
 
 - **Free plans only.** A free Render service sleeps after a while without visitors, so the first visit takes about a minute. Free plans limit how many projects you can have; when a limit is reached the deploy stops for that part and tells you.
+- **What happens when you merge later.** The backend updates by itself: Render deploys every merge to `main`. The frontend does not: tap **Deploy** after merging a frontend change. Vercel's free plan cannot follow a repository that belongs to a GitHub organization, so the frontend is uploaded from the machine running Friday each time.
+- **There are no preview links.** Nothing is online for a pull request until it is merged.
+- **If the code must change to run online**, the deploy opens a new pull request with the change. Merge it, then tap **Deploy** again.
 - **The Vercel link is the project's main address.** The Vercel project is created only for this, and Vercel always treats the first deploy of a new project as production. That also means the link opens without logging in.
 - **Deploying again** takes another tap. A plain follow-up message never deploys: asked to in a follow-up, the agent makes any code change that is needed and tells you to tap **Deploy**.
 - **Nothing is deleted for you.** To take a project offline, remove it in each service's own dashboard.
