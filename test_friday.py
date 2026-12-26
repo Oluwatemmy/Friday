@@ -577,6 +577,74 @@ def test_pull_requests_are_watched_without_reading_their_text():
         bot.gh_json = real
 
 
+def test_merge_button_merges_open_pull_requests_and_then_offers_deploy():
+    import asyncio
+    import json
+    from types import SimpleNamespace
+
+    a, b, c = (f"https://github.com/me/shop/pull/{n}" for n in (1, 2, 3))
+    states = {
+        a: {"open": True, "sha": "x", "n": 0, "failed": False},
+        b: {"open": True, "sha": "y", "n": 0, "failed": True},
+        c: {"open": False, "merged": True},
+    }
+    ran = []
+
+    def fake_run(command, **kwargs):
+        ran.append(command)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    real = bot.pr_state, bot.subprocess.run
+    bot.pr_state, bot.subprocess.run = states.get, fake_run
+    try:
+        assert bot.merge_pr(a) == (True, "") and ran == [["gh", "pr", "merge", a, "--merge"]]
+        finished, why = bot.merge_pr(b)  # a failed check: left open, and never handed to gh
+        assert not finished and "check failed" in why and len(ran) == 1
+        assert bot.merge_pr(c) == (True, "") and len(ran) == 1  # merged on GitHub already
+        assert bot.merge_pr("https://github.com/me/shop/pull/9") == (False, "GitHub could not be read")
+    finally:
+        bot.pr_state, bot.subprocess.run = real
+
+    said = []
+
+    async def say(chat_id, text, **kwargs):
+        labels = [button.text for row in kwargs["reply_markup"].inline_keyboard for button in row]
+        said.append((text, labels))
+
+    async def answer():
+        pass
+
+    def tap(pid):
+        tapped = SimpleNamespace(
+            callback_query=SimpleNamespace(data=f"merge:{pid}", answer=answer),
+            effective_chat=SimpleNamespace(id=66),
+            effective_user=SimpleNamespace(id=config.ALLOWED_USER_ID),
+        )
+        asyncio.run(bot.on_button(tapped, SimpleNamespace(bot=SimpleNamespace(send_message=say))))
+
+    pid = db.create(66, "Shop", "build")
+    db.update(pid, status="done", prs=f"{a}\n{b}", pr_seen=json.dumps({a: {"n": 2}}))
+    assert bot.open_prs(db.get(pid)) == [a, b]
+    old, real_merge = config.DEPLOY_ENV, bot.merge_pr
+    config.DEPLOY_ENV = {"VERCEL_TOKEN": "v"}
+    bot.merge_pr = lambda url: (True, "") if url == a else (False, "a check failed")
+    try:
+        tap(pid)
+        text, labels = said[-1]
+        assert f"Merged:\n{a}" in text and f"{b}\na check failed" in text
+        # One is still open, so merging is still offered and Deploy is not.
+        assert "Merge the pull request" in labels and "Deploy" not in labels
+        assert bot.open_prs(db.get(pid)) == [b]  # the merged one is never looked at again, nor announced twice
+        bot.merge_pr = lambda url: (True, "")
+        tap(pid)
+        text, labels = said[-1]
+        assert "Tap Deploy" in text and "Deploy" in labels and "Merge the pull request" not in labels
+        assert bot.open_prs(db.get(pid)) == []
+    finally:
+        config.DEPLOY_ENV, bot.merge_pr = old, real_merge
+        db.delete(pid)
+
+
 def test_status_message_says_what_is_happening_in_words():
     cwd = "/home/friday/friday/workspace/5-notes"
     said = agent.describe("Bash", {"command": f"set -e\ncd {cwd}\n\ngit init -q\na\nb\nc", "description": "Create the repositories"}, cwd)
@@ -739,74 +807,6 @@ def test_earlier_conversations_are_listed_and_can_be_resumed():
         import shutil
 
         shutil.rmtree(db.get_chat(63)["workdir"], ignore_errors=True)
-
-
-def test_merge_button_merges_open_pull_requests_and_then_offers_deploy():
-    import asyncio
-    import json
-    from types import SimpleNamespace
-
-    a, b, c = (f"https://github.com/me/shop/pull/{n}" for n in (1, 2, 3))
-    states = {
-        a: {"open": True, "sha": "x", "n": 0, "failed": False},
-        b: {"open": True, "sha": "y", "n": 0, "failed": True},
-        c: {"open": False, "merged": True},
-    }
-    ran = []
-
-    def fake_run(command, **kwargs):
-        ran.append(command)
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
-
-    real = bot.pr_state, bot.subprocess.run
-    bot.pr_state, bot.subprocess.run = states.get, fake_run
-    try:
-        assert bot.merge_pr(a) == (True, "") and ran == [["gh", "pr", "merge", a, "--merge"]]
-        finished, why = bot.merge_pr(b)  # a failed check: left open, and never handed to gh
-        assert not finished and "check failed" in why and len(ran) == 1
-        assert bot.merge_pr(c) == (True, "") and len(ran) == 1  # merged on GitHub already
-        assert bot.merge_pr("https://github.com/me/shop/pull/9") == (False, "GitHub could not be read")
-    finally:
-        bot.pr_state, bot.subprocess.run = real
-
-    said = []
-
-    async def say(chat_id, text, **kwargs):
-        labels = [button.text for row in kwargs["reply_markup"].inline_keyboard for button in row]
-        said.append((text, labels))
-
-    async def answer():
-        pass
-
-    def tap(pid):
-        tapped = SimpleNamespace(
-            callback_query=SimpleNamespace(data=f"merge:{pid}", answer=answer),
-            effective_chat=SimpleNamespace(id=66),
-            effective_user=SimpleNamespace(id=config.ALLOWED_USER_ID),
-        )
-        asyncio.run(bot.on_button(tapped, SimpleNamespace(bot=SimpleNamespace(send_message=say))))
-
-    pid = db.create(66, "Shop", "build")
-    db.update(pid, status="done", prs=f"{a}\n{b}", pr_seen=json.dumps({a: {"n": 2}}))
-    assert bot.open_prs(db.get(pid)) == [a, b]
-    old, real_merge = config.DEPLOY_ENV, bot.merge_pr
-    config.DEPLOY_ENV = {"VERCEL_TOKEN": "v"}
-    bot.merge_pr = lambda url: (True, "") if url == a else (False, "a check failed")
-    try:
-        tap(pid)
-        text, labels = said[-1]
-        assert f"Merged:\n{a}" in text and f"{b}\na check failed" in text
-        # One is still open, so merging is still offered and Deploy is not.
-        assert "Merge the pull request" in labels and "Deploy" not in labels
-        assert bot.open_prs(db.get(pid)) == [b]  # the merged one is never looked at again, nor announced twice
-        bot.merge_pr = lambda url: (True, "")
-        tap(pid)
-        text, labels = said[-1]
-        assert "Tap Deploy" in text and "Deploy" in labels and "Merge the pull request" not in labels
-        assert bot.open_prs(db.get(pid)) == []
-    finally:
-        config.DEPLOY_ENV, bot.merge_pr = old, real_merge
-        db.delete(pid)
 
 
 def test_agent_markdown_becomes_telegram_formatting():
