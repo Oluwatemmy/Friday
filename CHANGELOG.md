@@ -1,0 +1,43 @@
+# Changelog
+
+What changed in Friday, newest first, by the day it was merged. Each line ends with its pull
+request. Add a line here in every pull request that changes what the bot does or how it is set
+up; documentation-only pull requests are left out.
+
+## 2026-12-26
+
+- A **Merge the pull request** button under a build's result and on the project's card. **Deploy** shows only once no pull request is open, the fix button only while one is, and a deploy's own result no longer offers Deploy again. (#29)
+- Each conversation gets a short name from the agent, shown by `/resume`. (#28)
+- A build can send files on Telegram from `outbox/`. An Android app arrives as an APK, built by GitHub Actions in the app's repository and signed so that updates install. (#27)
+- Earlier conversations are kept, and `/resume` goes back to one. (#26)
+- Projects started with `/research` or `/plan` are named by the agent in two to five words. `/rename` changes a name by hand. (#25)
+- Images are read and voice notes are listened to (voice needs `GROQ_API_KEY`). Other kinds of message get an answer instead of silence. (#24)
+- Pull requests are looked at every 2 minutes by default, down from 10. (#22)
+- A message when a pull request is merged, with the Deploy button. (#21)
+- A deploy puts `main` online, never a branch, and the backend on Render follows `main` afterwards. (#20)
+- A follow-up that asks to deploy points to the Deploy button instead of trying. (#19)
+- On the server: the `frontend-design` and `superpowers` plugins installed for the `friday` user.
+
+## 2026-12-25
+
+- A **Deploy** button that puts a built project online: database on Supabase, backend on Render, frontend on Vercel, on free plans. (#16)
+- The message after Friday's own deploy is clearer and says how long it took. (#14, #15)
+- Clearer status messages while a job runs, with the command shown as code. (#13)
+- A message for new review comments and failed checks on the pull requests Friday opened. (#12)
+- A Telegram message says how each deploy of Friday itself went. (#11)
+
+## 2026-12-22
+
+- Friday answers as Friday and gives projects started from the conversation short titles. (#10)
+- Plain messages are answered as a general conversation, which can start a research or a plan job. (#9)
+- The project card is formatted too. (#8)
+- Bold, code and links from the agent are shown as formatting in Telegram. `CLAUDE.md` added. (#7)
+- Merging to `main` deploys to the server by itself, with a rollback if the bot does not stay up. (#6)
+
+## 2026-12-21
+
+- Five small fixes from the first build on the server. (#5)
+- No Claude attribution in built projects, and no force-pushing unless asked. (#4)
+- An optional sandbox for build commands, and running on a Linux server under systemd. (#3)
+- Renamed from Buildbot to Friday. The fix job runs only on private repositories, a second idea from the same research becomes its own project, and `/stop` asks which job when several run. (#2)
+- A background service on Windows, the fix button for review comments and failing checks, and a limit on jobs running at once. (#1)
