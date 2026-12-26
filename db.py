@@ -26,6 +26,16 @@ _conn.execute(
 _conn.execute(
     "CREATE TABLE IF NOT EXISTS active (chat_id INTEGER PRIMARY KEY, project_id INTEGER)"
 )
+# Every conversation the user has had, so that /resume can go back to one. /new starts another.
+_conn.execute(
+    """CREATE TABLE IF NOT EXISTS conversations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        chat_id INTEGER NOT NULL,
+        session_id TEXT NOT NULL UNIQUE,  -- the Claude session that holds it
+        title TEXT NOT NULL,              -- its first message
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )"""
+)
 # Columns added after the first version: add them to databases that already exist.
 _existing = {row["name"] for row in _conn.execute("PRAGMA table_info(projects)")}
 for _column in ("last_action", "last_summary", "prs", "updated_at", "status", "pr_seen"):
@@ -76,6 +86,31 @@ def with_prs():
 def get_chat(chat_id: int):
     """The row holding the general conversation, if there is one yet."""
     return _conn.execute("SELECT * FROM projects WHERE chat_id = ? AND stage = 'chat'", (chat_id,)).fetchone()
+
+
+def keep_conversation(chat_id: int, session_id: str, title: str, was: str | None = None) -> None:
+    """List a conversation under its Claude session, or mark it as just used.
+
+    Continuing one can come back under a new session id: its row follows, and keeps its title.
+    """
+    if was and was != session_id:
+        _conn.execute("UPDATE OR REPLACE conversations SET session_id = ? WHERE session_id = ?", (session_id, was))
+    _conn.execute(
+        "INSERT INTO conversations (chat_id, session_id, title) VALUES (?, ?, ?) "
+        "ON CONFLICT(session_id) DO UPDATE SET updated_at = CURRENT_TIMESTAMP",
+        (chat_id, session_id, title),
+    )
+    _conn.commit()
+
+
+def conversations(chat_id: int):
+    return _conn.execute(
+        "SELECT * FROM conversations WHERE chat_id = ? ORDER BY updated_at DESC, id DESC LIMIT 10", (chat_id,)
+    ).fetchall()
+
+
+def conversation(conversation_id: int):
+    return _conn.execute("SELECT * FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
 
 
 def set_active(chat_id: int, project_id: int) -> None:

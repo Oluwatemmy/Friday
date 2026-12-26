@@ -686,6 +686,55 @@ def test_deploy_waits_for_a_first_merge():
         bot.gh_json = real
 
 
+def test_earlier_conversations_are_listed_and_can_be_resumed():
+    import asyncio
+    from types import SimpleNamespace
+
+    db.keep_conversation(63, "s-old", "capital of Peru")
+    db.keep_conversation(63, "s-new", "gym plan")
+    db.keep_conversation(64, "s-other", "someone else")
+    assert [row["title"] for row in db.conversations(63)] == ["gym plan", "capital of Peru"]
+    # Carried on under a new session id: still one row, with its first title, now the latest.
+    db._conn.execute("UPDATE conversations SET updated_at = '2000-01-01 00:00:00' WHERE session_id = 's-new'")
+    db.keep_conversation(63, "s-old-2", "and of Chile?", was="s-old")
+    rows = db.conversations(63)
+    assert [(row["title"], row["session_id"]) for row in rows] == [("capital of Peru", "s-old-2"), ("gym plan", "s-new")]
+
+    said = []
+
+    async def say(text, **kwargs):
+        said.append((text, kwargs.get("reply_markup")))
+
+    async def answer():
+        pass
+
+    update = SimpleNamespace(effective_chat=SimpleNamespace(id=63), message=SimpleNamespace(reply_text=say))
+    asyncio.run(bot.cmd_resume(update, None))
+    labels = [row[0].text for row in said[-1][1].inline_keyboard]
+    assert labels[0].startswith("capital of Peru") and len(labels) == 2
+
+    def tap(row, chat_id=63):
+        query = SimpleNamespace(data=f"resume:{row['id']}", answer=answer, edit_message_text=say)
+        tapped = SimpleNamespace(
+            callback_query=query,
+            effective_chat=SimpleNamespace(id=chat_id),
+            effective_user=SimpleNamespace(id=config.ALLOWED_USER_ID),
+        )
+        asyncio.run(bot.on_button(tapped, SimpleNamespace(bot=SimpleNamespace(send_message=say))))
+
+    try:
+        pid = db.create(63, "shop", "plan")  # a project is open: resuming also leaves it
+        tap(rows[1])
+        assert db.get_chat(63)["session_id"] == "s-new" and db.get_active(63) is None
+        tap(db.conversations(64)[0])  # another chat's conversation is refused
+        assert db.get_chat(63)["session_id"] == "s-new" and "no longer listed" in said[-1][0]
+        db.delete(pid)
+    finally:
+        import shutil
+
+        shutil.rmtree(db.get_chat(63)["workdir"], ignore_errors=True)
+
+
 def test_agent_markdown_becomes_telegram_formatting():
     got = bot.to_html("- **History:** stripped `Co-Authored-By` from <main> & [PR](https://github.com/a/b/pull/1)")
     assert got == ('- <b>History:</b> stripped <code>Co-Authored-By</code> from &lt;main&gt; &amp; '

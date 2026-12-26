@@ -277,7 +277,8 @@ Day to day:
 | `/projects` | Opens the menu of your saved projects |
 | `/rename <name>` | Gives the open project a new name. Its folder and repositories keep theirs |
 | `/chat` | Leaves the open project. Your messages go to the conversation again |
-| `/new` | Starts a fresh conversation. The earlier one is forgotten, apart from what you asked it to remember |
+| `/new` | Starts a fresh conversation. The earlier one is kept for `/resume` |
+| `/resume` | Lists your last 10 conversations by their first message. Tap one to carry on with it |
 | `/stop` | Stops the running job or reply. If several are running, it asks which one |
 | `/help` | Shows the command list |
 | any other message | With no project open: the conversation. With a project open: a follow-up to it, in its current stage |
@@ -293,6 +294,8 @@ When you ask it to research a topic for project ideas, or to plan a project, it 
 **Voice notes.** With `GROQ_API_KEY` set, a voice note or an audio file is turned into text by Groq's Whisper model. The bot shows you the text it heard, then treats it as a typed message. Without the key it says so. Other kinds of message (videos, stickers, other files) are answered with a line saying it cannot open them.
 
 Each reply is a full agent run, so expect a few seconds before it answers. One reply at a time: a message sent while it is still answering is refused, not queued.
+
+`/new` starts a fresh conversation and `/resume` goes back to an earlier one, with everything that was said in it. Conversations are kept by Claude Code on the machine running Friday, which removes ones left untouched for about 30 days: resuming one that old starts from nothing.
 
 ### A typical session
 
