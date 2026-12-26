@@ -99,6 +99,8 @@ Each has a check in `test_friday.py`. Do not weaken one without the owner asking
   text, and starts no job.
 - The hosting tokens are handed only to the deploy stage, which starts only from the user's tap.
   That stage is refused the plain forms of deleting on a hosting account and of a paid Render plan.
+- A job's files reach the user only from `outbox/` in the project folder, after a job with a shell: plain
+  files in that folder itself, never a link.
 - Pull requests never reach the deploy key, and repository code never runs as root.
 
 ## Helping the owner on the server
@@ -177,6 +179,11 @@ Ideas raised and not started. Ask the owner before building any of them:
 - Pull request watching against real GitHub: a message for a new comment, for a failed check and for a
   merge (with the Deploy button), with the server's fine-grained token.
 - `service.ps1 install` on a clean Windows machine.
+- Sending files and Android apps: a file left in `outbox/` arriving on Telegram, and an APK built
+  by GitHub Actions, fetched from the `test-build` prerelease with the sandbox on and sent. The
+  server's `GH_TOKEN` needs Workflows (write) and Actions (read) for it.
+- Merged on 2026-12-26 and not yet tried in a real chat: an image, a voice note through Groq,
+  `title.txt` naming a new project, `/rename`, and `/resume` reopening an earlier session.
 - The deploy stage, in part. A first deploy has worked, with the sandbox on: a database on
   Supabase, a backend on Render and a frontend on Vercel, from a project with two repositories.
   Never run yet: a second deploy that updates what `DEPLOY.md` lists, a deploy from `main` after

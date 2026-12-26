@@ -918,6 +918,51 @@ def test_images_and_voice_notes_arrive_as_messages():
             shutil.rmtree(project["workdir"], ignore_errors=True)
 
 
+def test_files_left_in_the_outbox_are_sent_once():
+    import asyncio
+    from types import SimpleNamespace
+
+    import prompts
+
+    sent, said = [], []
+
+    async def send_document(chat_id, path, **kwargs):
+        sent.append(Path(path).name)
+
+    async def send_message(chat_id, text, **kwargs):
+        said.append(text)
+
+    telegram = SimpleNamespace(send_document=send_document, send_message=send_message)
+    old = bot.SEND_LIMIT
+    with tempfile.TemporaryDirectory() as folder:
+        asyncio.run(bot.send_outbox(telegram, 1, folder))  # no outbox: nothing happens
+        outbox = Path(folder) / "outbox"
+        (outbox / "inner").mkdir(parents=True)
+        (outbox / "inner" / "deep.txt").write_text("not sent: only the folder itself")
+        (outbox / "app.apk").write_bytes(b"apk")
+        (outbox / "huge.zip").write_bytes(b"x" * 10)
+        secret = Path(folder) / "secret.txt"
+        secret.write_text("outside the outbox")
+        try:
+            (outbox / "link.txt").symlink_to(secret)
+        except OSError:
+            pass  # Windows without the right to make links: the check still covers the rest
+        try:
+            bot.SEND_LIMIT = 5
+            asyncio.run(bot.send_outbox(telegram, 1, folder))
+        finally:
+            bot.SEND_LIMIT = old
+        assert sent == ["app.apk"]  # not the link, the folder or the file that is too large
+        assert "huge.zip" in said[-1] and "too large" in said[-1]
+        assert not outbox.exists() and secret.exists()  # emptied, so nothing is sent twice
+
+    def appended(mode):
+        return agent.agent_options(str(config.ROOT), mode).system_prompt["append"]
+
+    for mode in agent.MODES:  # only a build is told about the outbox, and only a build's result sends it
+        assert (prompts.SEND_FILES in appended(mode)) == (mode == "build"), mode
+
+
 def test_build_runs_point_to_the_deploy_button_when_there_is_one():
     import prompts
 

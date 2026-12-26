@@ -35,6 +35,7 @@ flowchart LR
 - **Follow-ups in plain language.** While a project is open, any message you send continues it: "use Postgres instead", "fix the failing test". `/chat` takes you back to the conversation.
 - **Your skills come along.** Every skill and plugin skill installed in your Claude Code is available to the agent in each stage.
 - **Fixes its own pull requests.** One tap sends the agent back to address review comments and failing checks on the pull requests it opened.
+- **Sends you files.** A build can hand you a file on Telegram. An Android app arrives as an APK you install: GitHub Actions builds it in the app's repository, and each later change sends an updated one.
 - **Deploys what it built.** Once you have merged, one tap puts a project's `main` branch online, on free plans, and sends you the links: the database on Supabase, the backend on Render, the frontend on Vercel. After that the backend follows `main` by itself.
 - **Watches its pull requests.** When a pull request it opened gets a new review comment or a failed check, it tells you, with the fix button attached. When you merge one, it tells you with the **Deploy** button attached.
 - **Runs in the background.** On Windows it can start at logon with no window and restart itself if it dies. On a Linux server it runs under systemd, with an optional sandbox for build commands.
@@ -340,6 +341,15 @@ Things to know:
 - **The Vercel link is the project's main address.** The Vercel project is created only for this, and Vercel always treats the first deploy of a new project as production. That also means the link opens without logging in.
 - **Deploying again** takes another tap. A plain follow-up message never deploys: asked to in a follow-up, the agent makes any code change that is needed and tells you to tap **Deploy**.
 - **Nothing is deleted for you.** To take a project offline, remove it in each service's own dashboard.
+
+### Files and Android apps
+
+A build, a fix or a follow-up can leave files in the project's `outbox/` folder. They are sent to you on Telegram after its last message, and the folder is emptied. Telegram limits a bot to 50 MB a file, so anything over 45 MB is named, not sent.
+
+The machine running Friday has no Android tools, so an Android app is built by GitHub Actions in the app's own repository. The workflow builds the APK on every push to the pull request's branch and keeps the latest one on a prerelease called `test-build`. Friday waits for the run, downloads the APK and sends it. Test builds are all signed with one key kept in the repository, so a newer APK installs over the older one. Ask for a change in a follow-up and you get the updated APK the same way.
+
+- With a fine-grained `GH_TOKEN`, add two permissions: **Workflows: read and write** (to push the workflow file) and **Actions: read** (to wait for the run).
+- A private repository uses your GitHub Actions minutes. The free plan includes 2,000 a month.
 
 ### The projects menu
 
