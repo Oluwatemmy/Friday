@@ -147,6 +147,17 @@ and Linux less, so explain each step plainly: what it does and what to expect.
 - Installed for the `friday` user on 2026-12-26, from the built-in plugin directory:
   `frontend-design` and `superpowers`. They live in `/home/friday/.claude/plugins`, outside the
   release folders, so a deploy keeps them. The conversation listed their skills when asked.
+- Installed the same way on 2026-12-27, each after `plugin marketplace add <repository>`:
+  `ponytail@ponytail` (DietrichGebert/ponytail), `interfaces@interfaces` (jakubkrehel/skills)
+  and `emil@emilkowalski` (emilkowalski/skills). Ponytail works through three hooks that run
+  `node` (session start, subagent start, prompt submit); none acts on a tool call. Not yet seen:
+  that those hooks fire inside a job. Bare commands in a root shell install for root, not for
+  Friday: use `su - friday` first. That mistake was made once and undone.
+- Looked at and not installed: A1 Gallery (browser-only sign-in), Playwright (a browser on the
+  server, outside the sandbox) and 21st (an API key for every build). Each also needs jobs to be
+  allowed to call an outside tool server, which they are not. Ask the owner before any of them.
+- `prompts.DESIGN` is added to build runs: the rules for work with a user interface. It names no
+  particular skill, so it holds whichever design plugins are installed.
 
 ## Things that expire
 

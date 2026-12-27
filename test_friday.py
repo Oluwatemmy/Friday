@@ -1097,6 +1097,7 @@ def test_files_left_in_the_outbox_are_sent_once():
     assert "cannot reach this machine" in prompts.SYSTEM_APPEND  # every stage: the user is on a phone
     for mode in agent.MODES:  # only a build is told about the outbox, and only a build's result sends it
         assert (prompts.SEND_FILES in appended(mode)) == (mode == "build"), mode
+        assert (prompts.DESIGN in appended(mode)) == (mode == "build"), mode  # so are the rules for an interface
 
 
 def test_build_runs_point_to_the_deploy_button_when_there_is_one():
