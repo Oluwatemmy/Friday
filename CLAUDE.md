@@ -204,10 +204,10 @@ and Linux less, so explain each step plainly: what it does and what to expect.
   - `RENDER_API_KEY` is scoped to services, deploys, monitoring and workspaces. Check its expiry
     in Render's dashboard.
 - **`FRIDAY_ISSUES_TOKEN`**, for issues about Friday itself, in the same `.env`. A fine-grained
-  token on the owner's personal account, for the `Oluwatemmy/Friday` repository only, with
-  Issues (read and write). The server's `GH_TOKEN` cannot do this: it belongs to the
-  organization and cannot write to a repository outside it. Not created yet. Record its
-  expiry here when it is.
+  token named `Friday-Issue` on the owner's personal account, for the `Oluwatemmy/Friday`
+  repository only, with Issues (read and write). It expires on 2027-12-25. The server's
+  `GH_TOKEN` cannot do this: it belongs to the organization and cannot write to a repository
+  outside it. Added on the server on 2026-12-27. Renew it the same way as `GH_TOKEN`.
 - **`API_KEY_21ST`**, for component lookups in builds, in the same `.env`. Its expiry was not
   recorded: check 21st.dev's settings. Without it a build simply is not told about 21st.
 - **`GROQ_API_KEY`**, for voice notes, in the same `.env`. Its expiry was not recorded: check
