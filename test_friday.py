@@ -1131,8 +1131,7 @@ def test_only_a_build_gets_the_21st_key():
             assert told == (mode == "build") and ("API_KEY_21ST" in options.env) == (mode == "build"), mode
             if options.sandbox:  # the deploy job cannot reach it either
                 assert ("21st.dev" in options.sandbox["network"]["allowedDomains"]) == (mode == "build"), mode
-        assert "only \\
-two of these a day" in prompts.USE_21ST or "two of these a day" in prompts.USE_21ST
+        assert "two of these a day" in prompts.USE_21ST
         config.API_KEY_21ST = ""  # no key: nothing is said, handed over or opened
         options = agent.agent_options(str(config.ROOT), "build")
         assert prompts.USE_21ST not in options.system_prompt["append"] and options.env == {}
