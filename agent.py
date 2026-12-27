@@ -34,7 +34,19 @@ CHAT_STARTS = {
     "built. In text give the idea in full with every detail the user gave. In title give a name of "
     "two to five words for the project, such as \"Habit tracker\".",
 }
-CHAT_TOOLS = [f"mcp__friday__start_{mode}" for mode in CHAT_STARTS]
+# What it can do with the projects that exist: see them, choose which one the user's next messages
+# go to, and change a name. It passes no text on to a project and removes none.
+CHAT_MANAGES = {
+    "list_projects": ("List the user's projects: the id, name and status of each.", {}),
+    "open_project": (
+        "Open one of the user's projects, by its id from list_projects. The user is sent its card with "
+        "its buttons, and their next messages go to that project. It passes no message on.",
+        {"id": int},
+    ),
+    "rename_project": ("Give one of the user's projects a new name, by its id from list_projects.",
+                       {"id": int, "title": str}),
+}
+CHAT_TOOLS = [f"mcp__friday__start_{mode}" for mode in CHAT_STARTS] + [f"mcp__friday__{name}" for name in CHAT_MANAGES]
 
 # Research, planning, progress reports and the conversation cannot run shell commands at all. Building can.
 MODES = {
@@ -247,14 +259,24 @@ def describe(name: str, tool_input: dict, cwd: str = "") -> str:
         return f"{DOING[name]} {detail.removeprefix('./')}".strip()
     if name.startswith("mcp__friday__start_"):
         return "Starting a job"
+    if name.startswith("mcp__friday__"):
+        return "Looking at your projects"
     return name
 
 
-def chat_server(start: Callable[[str, str, str], Awaitable[str]]):
-    """The conversation's own tools, run inside the bot: start_research and start_plan.
+def chat_server(start: Callable[[str, str, str], Awaitable[str]], manage: Callable[[str, dict], Awaitable[str]]):
+    """The conversation's own tools, run inside the bot.
 
-    start(mode, text, title) starts the job and returns what to tell the agent about it.
+    start(mode, text, title) starts a research or plan job. manage(name, args) lists, opens or
+    renames a project. Each returns what to tell the agent.
     """
+
+    def manager(name: str):
+        @tool(name, *CHAT_MANAGES[name])
+        async def run(args):
+            return {"content": [{"type": "text", "text": await manage(name, args)}]}
+
+        return run
 
     def starter(mode: str):
         @tool(f"start_{mode}", CHAT_STARTS[mode], {"text": str, "title": str})
@@ -264,7 +286,9 @@ def chat_server(start: Callable[[str, str, str], Awaitable[str]]):
 
         return run
 
-    return create_sdk_mcp_server("friday", tools=[starter(mode) for mode in CHAT_STARTS])
+    return create_sdk_mcp_server(
+        "friday", tools=[starter(mode) for mode in CHAT_STARTS] + [manager(name) for name in CHAT_MANAGES]
+    )
 
 
 def agent_options(cwd: str, mode: str, resume: str | None = None, chat_tools=None) -> ClaudeAgentOptions:

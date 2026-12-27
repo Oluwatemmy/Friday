@@ -891,10 +891,12 @@ def test_conversation_has_no_shell_and_starts_only_research_and_plan():
     for mode, tools in agent.MODES.items():
         if mode not in agent.SHELL_MODES:
             assert "Bash" not in tools["tools"] + tools["allowed_tools"], mode
-    assert agent.CHAT_TOOLS == ["mcp__friday__start_research", "mcp__friday__start_plan"]
+    assert agent.CHAT_TOOLS == ["mcp__friday__start_research", "mcp__friday__start_plan",
+                                "mcp__friday__list_projects", "mcp__friday__open_project",
+                                "mcp__friday__rename_project"]  # nothing here builds, approves or removes
     import prompts
     assert 'the answer is "Friday"' in prompts.CHAT  # it answers as Friday, not as the model behind it
-    server = agent.chat_server(None)
+    server = agent.chat_server(None, None)
     assert agent.agent_options(str(config.ROOT), "chat", chat_tools=server).mcp_servers == {"friday": server}
     for mode in agent.MODES:  # no stage but the conversation gets the tools, even if handed them
         if mode != "chat":
@@ -929,6 +931,30 @@ def test_conversation_has_no_shell_and_starts_only_research_and_plan():
         (named,) = {p["id"] for p in db.list_for(5)} - before - {new_id}
         made.append(db.get(named)["workdir"])
         assert db.get(named)["title"] == "Gym workout tools" and '"Gym workout tools"' in said
+
+        # It can list the projects, open one (which only changes where messages go) and rename one.
+        cards = []
+
+        async def send_card(chat_id, text, reply_markup=None):
+            cards.append(text)
+
+        telegram = SimpleNamespace(send_message=send_card)
+        manage = lambda name, args: asyncio.run(bot.manage_from_chat(telegram, 5, name, args))
+        listed = manage("list_projects", {})
+        assert f"{new_id}: invoicing tools" in listed and f"{named}: Gym workout tools" in listed
+        assert db.get_active(5)["id"] == named
+        assert manage("open_project", {"id": new_id}).startswith("Opened") and db.get_active(5)["id"] == new_id
+        assert len(cards) == 1 and "invoicing tools" in cards[0] and len(started) == 2  # no job was started
+        assert manage("rename_project", {"id": new_id, "title": " Invoice  tools "}) == 'Renamed to "Invoice tools".'
+        assert db.get(new_id)["title"] == "Invoice tools"
+        assert manage("rename_project", {"id": new_id, "title": " "}).startswith("Not renamed")
+        # Not another chat's project, not the hidden conversation, not a made-up id, and nothing else.
+        foreign = db.create(6, "Theirs", "plan")
+        for bad in (foreign, bot.chat_project(5)["id"], "x", None, 10**9):
+            assert manage("open_project", {"id": bad}).startswith("There is no project"), bad
+        made.append(bot.chat_project(5)["workdir"])
+        assert db.get_active(5)["id"] == new_id and len(cards) == 1
+        assert manage("remove_project", {"id": new_id}) == "There is no such tool." and db.get(new_id)
     finally:
         bot.RUNNING.clear()
         for path in made:
