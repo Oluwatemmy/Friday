@@ -35,6 +35,8 @@ conversation's Claude session is listed in the `conversations` table: `/new` sta
 `/resume` puts an earlier session back on the hidden row.
 
 A deploy starts only from the **Deploy** button and puts `main` online, never a branch. A
+project with nothing to host (a phone app, a command-line tool) gets no button: a build or a
+deploy writes `nothing-to-host.txt` in the project folder, and `can_deploy` in `bot.py` looks for it. A
 follow-up message to a built project runs as a build: it holds no hosting token and, with the
 sandbox on, cannot reach the hosting services, so its prompt tells it to send the user to the
 button. The backend on Render follows `main` by itself after the first deploy. The frontend on
@@ -228,7 +230,9 @@ Ideas raised and not started. Ask the owner before building any of them:
   `test-build`) and downloaded it with the sandbox on: those three are proven. It still sent
   nothing, because it saved the file beside the repositories, not in `outbox/`, saying it had
   no tool for sending files. The prompt now says the folder is the way and no tool is needed.
-  Not yet seen: a file arriving from `outbox/`.
+  A file arriving from `outbox/` was then seen: asked to move the APK there, the build did, and
+  the 33 MB file came on Telegram. Not yet seen: a build using `outbox/` unprompted, an update
+  installed over the first APK, and `nothing-to-host.txt` hiding the Deploy button.
 - Not yet tried in a real chat: an image, a voice note through Groq, `title.txt` naming a new
   project or a new conversation, `/rename`, and `/resume` reopening an earlier session.
 - The deploy stage, in part. Never run yet: the refusal of a delete or of a paid Render plan.

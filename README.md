@@ -376,7 +376,7 @@ The machine running Friday has no Android tools, so an Android app is built by G
 - its pull request links and the last update
 - **Stop**: shown while a job is running
 - **Progress report**: what is finished, what is left and the recommended next step
-- **Deploy**: shown once the project's pull requests are merged and a hosting token is set. See [Deploying a project](#deploying-a-project)
+- **Deploy**: shown once the project's pull requests are merged and a hosting token is set. Not shown for a project with nothing to host, such as a phone app. See [Deploying a project](#deploying-a-project)
 - **Merge the pull request**: shown while the project has an open pull request. It merges each open one into `main` for you, and leaves one with a failed check alone. The same button is under a build's last message
 - **Fix reviews and failing checks**: shown while the project has an open pull request. The agent reads the review comments and check results, fixes them on the pull request's branch and pushes. It never merges, and it only runs on private repositories
 - **Files**: sends `research.md` and `PLAN.md` and shows the project folder path on the machine running Friday

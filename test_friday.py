@@ -711,6 +711,16 @@ def test_hosting_tokens_reach_only_the_deploy_stage():
         assert "Fix reviews and failing checks" not in labels  # nothing is open, so nothing is left to fix
         # Under the result of a deploy, the deploy that was just done is not offered again.
         assert bot.pr_buttons(db.get(pid), deploy=False) == [] and bot.AFTER["deploy"] is bot.after_deploy
+        # A project with nothing to host (a phone app) says so in a file, and gets no button.
+        db.update(pid, workdir=tempfile.mkdtemp())
+        marker = Path(db.get(pid)["workdir"]) / "nothing-to-host.txt"
+        marker.write_text("An Android app: nothing to host.")
+        assert not bot.can_deploy(db.get(pid)) and bot.pr_buttons(db.get(pid)) == []
+        marker.unlink()
+        assert bot.can_deploy(db.get(pid))
+        import prompts
+
+        assert "nothing-to-host.txt" in prompts.DEPLOY and "nothing-to-host.txt" in prompts.USE_DEPLOY_BUTTON
         planned = db.create(77, "Idea", "plan")
         assert not bot.can_deploy(db.get(planned))
         config.DEPLOY_ENV = {}
