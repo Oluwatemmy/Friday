@@ -6,6 +6,7 @@ up; documentation-only pull requests are left out.
 
 ## 2026-12-27
 
+- Tell the conversation what the bot did wrong and it drafts an issue for the bot's own repository. It is filed only when you tap **File this issue**. Needs `FRIDAY_ISSUES_TOKEN` in `.env`. (#40)
 - In the conversation you can ask in plain words to see your projects, open one or rename one. Opening sends its card and makes your next messages go to it. (#38)
 - Friday's own deploy waits up to two hours for a running job, up from 20 minutes: a long build made a deploy give up. The deploy script changed, so it needs installing by hand once. (#36)
 - With `API_KEY_21ST` set, a build may look up interface components on 21st.dev from its shell. The key reaches build jobs only. (#35)
