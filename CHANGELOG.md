@@ -6,7 +6,7 @@ up; documentation-only pull requests are left out.
 
 ## 2026-12-27
 
-- With `API_KEY_21ST` set, a build may look up interface components on 21st.dev from its shell. The key reaches build jobs only.
+- With `API_KEY_21ST` set, a build may look up interface components on 21st.dev from its shell. The key reaches build jobs only. (#35)
 - A build with a user interface is told to decide a design direction first, use real content with empty, loading and error states, review it with the installed design skills, and add motion last. On the server, three more plugins were installed for the `friday` user: `ponytail`, `interfaces` and `emil`. (#34)
 - No **Deploy** button for a project with nothing to host, such as a phone app: its build or its deploy records that in `nothing-to-host.txt` in the project folder. (#33)
 - A build is told plainly that `outbox/` is how a file reaches you and that it needs no tool for it: the second Android build fetched the signed APK and left it beside the repositories. The message for a merge offers **Deploy** only once no pull request is open, and the merge button says so when the project is busy. Every stage is told that you are on a phone and cannot reach the server, so it must not send you there for a command or a file, and a build is told to delete downloads and build outputs it no longer needs. (#32)
