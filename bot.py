@@ -4,6 +4,7 @@ import html
 import json
 import logging
 import logging.handlers
+import os
 import re
 import shutil
 import subprocess
@@ -226,6 +227,21 @@ def open_prs(project) -> list[str]:
     """The project's pull requests that are not yet known to be merged or closed."""
     seen = json.loads(project["pr_seen"] or "{}")
     return [url for url in (project["prs"] or "").split("\n") if url and not seen.get(url, {}).get("closed")]
+
+
+# ponytail: drafts live in memory, so a restart drops one that was not filed yet. Ask again.
+ISSUE_DRAFTS: dict[int, tuple[str, str]] = {}  # chat id -> the draft that chat was last shown
+
+
+def file_issue(title: str, body: str) -> tuple[bool, str]:
+    """File one issue on Friday's own repository. Returns whether it worked, and its link or the reason."""
+    done = subprocess.run(
+        ["gh", "issue", "create", "--repo", config.ISSUES_REPO, "--title", title, "--body", body],
+        capture_output=True, text=True, stdin=subprocess.DEVNULL,
+        env={**os.environ, "GH_TOKEN": config.ISSUES_TOKEN},
+    )
+    said = done.stdout if done.returncode == 0 else done.stderr
+    return done.returncode == 0, (said.strip().splitlines() or ["gh gave no answer"])[-1][:300]
 
 
 def merge_pr(url: str) -> tuple[bool, str]:
@@ -748,6 +764,25 @@ async def manage_from_chat(bot, chat_id: int, name: str, args: dict) -> str:
     if name == "list_projects":
         projects = db.list_for(chat_id)
         return "\n".join(f"{p['id']}: {p['title']} ({status_of(p)})" for p in projects) or "No projects yet."
+    if name == "draft_issue":
+        # The conversation reads web pages and the repository is public, so it only drafts:
+        # the user reads the text first, and the bot files it on their tap.
+        title = " ".join(str(args.get("title") or "").split())[:120]
+        body = str(args.get("body") or "").strip()[:3000]
+        if not config.ISSUES_TOKEN:
+            return "Not drafted: FRIDAY_ISSUES_TOKEN is not set in .env. Tell the user it needs setting up once."
+        if not title or not body:
+            return "Not drafted: give a title and a body."
+        ISSUE_DRAFTS[chat_id] = (title, body)
+        await bot.send_message(
+            chat_id,
+            f"Issue for {config.ISSUES_REPO}. Anyone can read it once filed.\n\n{title}\n\n{body}",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("File this issue", callback_data="issue:0")]]),
+        )
+        return (
+            "The user was shown the draft with a button. Only their tap files it: you cannot. "
+            "To change it, call draft_issue again."
+        )
     try:
         project = db.get(int(args.get("id")))
     except (TypeError, ValueError):
@@ -954,6 +989,16 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if action == "chat":
         db.clear_active(chat_id)
         await context.bot.send_message(chat_id, "Back in chat. Your messages come to me now, not to a project.")
+        return
+    if action == "issue":
+        draft = ISSUE_DRAFTS.pop(chat_id, None)
+        if not draft:
+            await context.bot.send_message(chat_id, "That draft is gone. Ask me to write it again.")
+            return
+        filed, said = await asyncio.to_thread(file_issue, *draft)
+        if not filed:
+            ISSUE_DRAFTS[chat_id] = draft  # so a second tap can try again
+        await context.bot.send_message(chat_id, f"Filed: {said}" if filed else f"Not filed: {said}")
         return
     if action == "resume":
         row = db.conversation(int(project_id))

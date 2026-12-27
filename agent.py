@@ -45,6 +45,11 @@ CHAT_MANAGES = {
     ),
     "rename_project": ("Give one of the user's projects a new name, by its id from list_projects.",
                        {"id": int, "title": str}),
+    "draft_issue": (
+        "Draft an issue about Friday itself, for its own repository, which anyone can read. The user "
+        "is shown the draft with a button, and only their tap files it.",
+        {"title": str, "body": str},
+    ),
 }
 CHAT_TOOLS = [f"mcp__friday__start_{mode}" for mode in CHAT_STARTS] + [f"mcp__friday__{name}" for name in CHAT_MANAGES]
 
@@ -260,7 +265,7 @@ def describe(name: str, tool_input: dict, cwd: str = "") -> str:
     if name.startswith("mcp__friday__start_"):
         return "Starting a job"
     if name.startswith("mcp__friday__"):
-        return "Looking at your projects"
+        return "Writing an issue" if name.endswith("draft_issue") else "Looking at your projects"
     return name
 
 

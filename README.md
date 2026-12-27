@@ -107,6 +107,7 @@ All settings live in `.env`.
 | `MAX_TURNS` | No | `200` | Most agent turns allowed in one run |
 | `JOB_TIMEOUT_MINUTES` | No | `180` | A job is stopped after this many minutes. Reply to continue it |
 | `PR_WATCH_MINUTES` | No | `2` | How often the bot looks at the open pull requests it made, for new review comments, failed checks and merges. `0` turns it off |
+| `FRIDAY_ISSUES_TOKEN` | No | | Lets you file an issue about the bot itself from the conversation. A fine-grained GitHub token for the bot's own repository only, with one permission: Issues, read and write. It stays in the bot and reaches no job |
 | `GROQ_API_KEY` | No | | Lets the bot listen to voice notes. A free key from [console.groq.com](https://console.groq.com/keys). Each voice note's audio is sent to Groq to be turned into text |
 | `MAX_CONCURRENT_JOBS` | No | `2` | How many projects may work at the same time. Progress reports and conversation replies are not counted |
 | `GH_TOKEN` | No | | A fine-grained GitHub token used instead of `gh auth login`. Meant for a server |
@@ -323,6 +324,8 @@ With no project open, every message goes to the conversation. It can search the 
 When you ask it to research a topic for project ideas, or to plan a project, it starts that as a project, exactly as `/research` and `/plan` do. You can also ask it which projects you have, to open one ("open the voice notes app") or to rename one: it does the same as `/projects` and `/rename`. Opening sends you the project's card with its buttons. It does not pass your message on to the project, so say what you want changed once the project is open, and it cannot remove a project: tap **Remove** on the card for that. Starting or opening a project **opens** it: from then on your messages are follow-ups to that project. Send `/chat`, or tap **Back to chat** on the project's card, to return to the conversation. A project that is working keeps working after you leave it and still reports when it is done.
 
 **Images.** A photo, a screenshot or an image sent as a file goes wherever your text would: to the open project, or to the conversation. It is saved in that project's folder under `uploads/` and the agent opens it. Write what you want in the caption; without one it is asked to look at the image.
+
+**Reporting a problem with the bot.** With `FRIDAY_ISSUES_TOKEN` set, tell the conversation what it or a job did wrong and ask it to make an issue. It writes a title and a description and shows them to you with a **File this issue** button. Nothing is filed until you tap it, and the issue goes to the bot's own repository, which is public: read the draft first. To change the draft, say what to change. It cannot change its own code.
 
 **Voice notes.** With `GROQ_API_KEY` set, a voice note or an audio file is turned into text by Groq's Whisper model. The bot shows you the text it heard, then treats it as a typed message. Without the key it says so. Other kinds of message (videos, stickers, other files) are answered with a line saying it cannot open them.
 

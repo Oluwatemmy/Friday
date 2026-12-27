@@ -30,8 +30,10 @@ Claude session. Only the build, fix and deploy jobs have a shell.
 
 The conversation is a hidden row in the same table with the stage `chat`. A plain message goes
 to the open project (the `active` table), or to the conversation when none is open. Its agent
-gets five in-process tools, defined in `agent.py`: `start_research` and `start_plan`, and
-`list_projects`, `open_project` and `rename_project` (`manage_from_chat` in `bot.py`). Each
+gets six in-process tools, defined in `agent.py`: `start_research` and `start_plan`,
+`list_projects`, `open_project` and `rename_project`, and `draft_issue` (all four in
+`manage_from_chat` in `bot.py`). `draft_issue` shows the user a draft; their tap on its button
+makes the bot run `gh issue create` on Friday's own repository (`file_issue`). Each
 conversation's Claude session is listed in the `conversations` table: `/new` starts another and
 `/resume` puts an earlier session back on the hidden row.
 
@@ -128,6 +130,10 @@ Each has a check in `test_friday.py`. Do not weaken one without the owner asking
 - The 21st key is handed only to a build, which is also the only stage whose sandbox may reach
   `21st.dev`. It is the one secret a build holds: a build reads web pages, so treat that key as
   one that could leak, and never add a more valuable one the same way.
+- An issue on Friday's repository is filed only by the user's tap, by the bot itself, with
+  `FRIDAY_ISSUES_TOKEN`, which no agent holds. The conversation only drafts: it reads web
+  pages and the repository is public, so the user reads the text first. Friday never changes
+  its own code: the owner reviews each issue and the fix goes through a pull request.
 - A job's files reach the user only from `outbox/` in the project folder, after a job with a shell: plain
   files in that folder itself, never a link.
 - A project's pull request is merged only by the user's tap on the merge button, by the bot
@@ -192,6 +198,11 @@ and Linux less, so explain each step plainly: what it does and what to expect.
     access after it is made: to add a permission, make a new token and delete the old one.
   - `RENDER_API_KEY` is scoped to services, deploys, monitoring and workspaces. Check its expiry
     in Render's dashboard.
+- **`FRIDAY_ISSUES_TOKEN`**, for issues about Friday itself, in the same `.env`. A fine-grained
+  token on the owner's personal account, for the `Oluwatemmy/Friday` repository only, with
+  Issues (read and write). The server's `GH_TOKEN` cannot do this: it belongs to the
+  organization and cannot write to a repository outside it. Not created yet. Record its
+  expiry here when it is.
 - **`API_KEY_21ST`**, for component lookups in builds, in the same `.env`. Its expiry was not
   recorded: check 21st.dev's settings. Without it a build simply is not told about 21st.
 - **`GROQ_API_KEY`**, for voice notes, in the same `.env`. Its expiry was not recorded: check
@@ -266,6 +277,8 @@ Ideas raised and not started. Ask the owner before building any of them:
   screenshots through `outbox/` without being told to. That second APK installed on the owner's phone as
   an update over the first, so the signing key in the repository's secrets works. Not yet seen:
   `nothing-to-host.txt` hiding the Deploy button.
+- Filing an issue from the conversation: the draft, the button and `gh issue create` with the
+  second token. Never run against real GitHub.
 - Screenshots from GitHub Actions: a build adding the Playwright workflow, reading the
   screenshots and sending them. Never run.
 - Not yet tried in a real chat: an image, a voice note through Groq, `title.txt` naming a new
