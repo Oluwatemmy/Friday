@@ -47,8 +47,8 @@ CHAT_MANAGES = {
                        {"id": int, "title": str}),
     "draft_issue": (
         "Draft an issue about Friday itself, for its own repository, which anyone can read. The user "
-        "is shown the draft with a button, and only their tap files it.",
-        {"title": str, "body": str},
+        "is shown the draft with a button, and only their tap files it. kind is \"problem\" or \"idea\".",
+        {"title": str, "body": str, "kind": str},
     ),
 }
 CHAT_TOOLS = [f"mcp__friday__start_{mode}" for mode in CHAT_STARTS] + [f"mcp__friday__{name}" for name in CHAT_MANAGES]
