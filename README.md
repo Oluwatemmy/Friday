@@ -403,6 +403,10 @@ The machine running Friday has no Android tools, so an Android app is built by G
 - **Remove**: takes the project off the list. Its files and GitHub repositories stay
 - **Back to chat**: leaves the project, the same as `/chat`
 
+## Reporting a problem or an idea
+
+Open an issue on the repository: there is a form for a problem and one for an idea. The repository is public, so leave out secrets and anything private. A pull request starts from a template with the sections every change here has: what changes, why, what to do on the server, and what is not proven yet.
+
 ## How it works
 
 ```

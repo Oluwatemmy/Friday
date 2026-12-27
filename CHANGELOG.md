@@ -6,6 +6,7 @@ up; documentation-only pull requests are left out.
 
 ## 2026-12-27
 
+- The repository has a pull request template and two issue forms, for a problem and for an idea. (#41)
 - Tell the conversation what the bot did wrong and it drafts an issue for the bot's own repository. It is filed only when you tap **File this issue**. Needs `FRIDAY_ISSUES_TOKEN` in `.env`. (#40)
 - A build of a website or a web app has GitHub Actions take screenshots with Playwright, looks at them, fixes what is wrong and sends you the last ones. No browser runs on the server. Builds are also told to spend Actions minutes with care on private repositories. (#39)
 - In the conversation you can ask in plain words to see your projects, open one or rename one. Opening sends its card and makes your next messages go to it. (#38)

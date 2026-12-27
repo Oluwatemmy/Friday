@@ -1,0 +1,39 @@
+name: Problem
+description: The bot did something wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: This repository is public. Leave out secrets, project names and anything private.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What was expected
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - The conversation
+        - Research
+        - Plan
+        - Build or follow-up
+        - Fix
+        - Deploy of a project
+        - The bot's own deploy
+        - Somewhere else
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: The message the bot sent, with private parts removed.
