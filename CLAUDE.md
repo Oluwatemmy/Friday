@@ -153,13 +153,15 @@ and Linux less, so explain each step plainly: what it does and what to expect.
 - Installed the same way on 2026-12-27, each after `plugin marketplace add <repository>`:
   `ponytail@ponytail` (DietrichGebert/ponytail), `interfaces@interfaces` (jakubkrehel/skills)
   and `emil@emilkowalski` (emilkowalski/skills). Ponytail works through three hooks that run
-  `node` (session start, subagent start, prompt submit); none acts on a tool call. Not yet seen:
-  that those hooks fire inside a job. Bare commands in a root shell install for root, not for
+  `node` (session start, subagent start, prompt submit); none acts on a tool call. They fire
+  inside Friday: the conversation said ponytail mode was active, and listed the skills of all
+  five plugins (2026-12-27). Bare commands in a root shell install for root, not for
   Friday: use `su - friday` first. That mistake was made once and undone.
 - Looked at and not installed: A1 Gallery (browser-only sign-in), Playwright (a browser on the
   server, outside the sandbox). Each also needs jobs to be allowed to call an outside tool
   server, which they are not. Ask the owner before either. 21st is used without one: its
-  command-line tool, from a build's shell, with `API_KEY_21ST`. Never run for real yet.
+  command-line tool, from a build's shell, with `API_KEY_21ST`. The key was added on the
+  server on 2026-12-27. No build has run a `21st` command yet.
 - `prompts.DESIGN` is added to build runs: the rules for work with a user interface. It names no
   particular skill, so it holds whichever design plugins are installed.
 
@@ -187,7 +189,7 @@ and Linux less, so explain each step plainly: what it does and what to expect.
 
 ## Where the work stands
 
-Last updated 2026-12-26. Change this section in any pull request that makes it out of date.
+Last updated 2026-12-27. Change this section in any pull request that makes it out of date.
 
 Done and running on the server:
 
@@ -248,10 +250,12 @@ Ideas raised and not started. Ask the owner before building any of them:
   nothing, because it saved the file beside the repositories, not in `outbox/`, saying it had
   no tool for sending files. The prompt now says the folder is the way and no tool is needed.
   A file arriving from `outbox/` was then seen: asked to move the APK there, the build did, and
-  the 33 MB file came on Telegram. Not yet seen: a build using `outbox/` unprompted, an update
-  installed over the first APK, and `nothing-to-host.txt` hiding the Deploy button.
+  the 33 MB file came on Telegram. A later redesign of the app then sent its APK and
+  screenshots through `outbox/` without being told to. That second APK installed on the owner's phone as
+  an update over the first, so the signing key in the repository's secrets works. Not yet seen:
+  `nothing-to-host.txt` hiding the Deploy button.
 - Not yet tried in a real chat: an image, a voice note through Groq, `title.txt` naming a new
-  project or a new conversation, `/rename`, and `/resume` reopening an earlier session.
+  project or a new conversation, and `/rename`. (`/resume` reopening an earlier session was seen on 2026-12-27.)
 - The deploy stage, in part. Never run yet: the refusal of a delete or of a paid Render plan.
 
 Remove a line from this list in the pull request that proves it.
