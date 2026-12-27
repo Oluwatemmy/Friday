@@ -893,7 +893,8 @@ def test_conversation_has_no_shell_and_starts_only_research_and_plan():
             assert "Bash" not in tools["tools"] + tools["allowed_tools"], mode
     assert agent.CHAT_TOOLS == ["mcp__friday__start_research", "mcp__friday__start_plan",
                                 "mcp__friday__list_projects", "mcp__friday__open_project",
-                                "mcp__friday__rename_project"]  # nothing here builds, approves or removes
+                                "mcp__friday__rename_project",
+                                "mcp__friday__draft_issue"]  # nothing here builds, approves or removes
     import prompts
     assert 'the answer is "Friday"' in prompts.CHAT  # it answers as Friday, not as the model behind it
     server = agent.chat_server(None, None)
@@ -955,6 +956,31 @@ def test_conversation_has_no_shell_and_starts_only_research_and_plan():
         made.append(bot.chat_project(5)["workdir"])
         assert db.get_active(5)["id"] == new_id and len(cards) == 1
         assert manage("remove_project", {"id": new_id}) == "There is no such tool." and db.get(new_id)
+
+        # It can draft an issue about the bot itself. Drafting files nothing: the user's tap does,
+        # with a token of its own that no agent holds.
+        ran = []
+
+        def fake_run(command, **kwargs):
+            ran.append((command, kwargs["env"]["GH_TOKEN"]))
+            return SimpleNamespace(returncode=0, stdout="https://github.com/me/friday/issues/7\n", stderr="")
+
+        old_token, real_run = config.ISSUES_TOKEN, bot.subprocess.run
+        bot.subprocess.run = fake_run
+        try:
+            config.ISSUES_TOKEN = ""
+            assert manage("draft_issue", {"title": "Wrong", "body": "It did X."}).startswith("Not drafted")
+            config.ISSUES_TOKEN = "issues-token"
+            assert manage("draft_issue", {"title": " ", "body": "It did X."}).startswith("Not drafted")
+            assert len(cards) == 1 and 5 not in bot.ISSUE_DRAFTS
+            assert "Only their tap" in manage("draft_issue", {"title": "Wrong  reply", "body": "It did X."})
+            assert bot.ISSUE_DRAFTS[5] == ("Wrong reply", "It did X.") and "It did X." in cards[1] and not ran
+            assert bot.file_issue(*bot.ISSUE_DRAFTS[5]) == (True, "https://github.com/me/friday/issues/7")
+            (command, token), = ran
+            assert command[:5] == ["gh", "issue", "create", "--repo", config.ISSUES_REPO] and token == "issues-token"
+        finally:
+            config.ISSUES_TOKEN, bot.subprocess.run = old_token, real_run
+            bot.ISSUE_DRAFTS.clear()
     finally:
         bot.RUNNING.clear()
         for path in made:

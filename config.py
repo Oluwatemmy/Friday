@@ -32,6 +32,10 @@ ALLOWED_USER_ID = int(os.environ.get("ALLOWED_USER_ID") or 0)
 GROQ_API_KEY = os.environ.pop("GROQ_API_KEY", "")
 # Optional: a 21st.dev key. Handed to build runs only, which may then look up interface components.
 API_KEY_21ST = os.environ.pop("API_KEY_21ST", "")
+# Optional: a second GitHub token, for one thing: filing an issue on Friday's own repository when
+# the user taps the button under a draft. It stays in the bot process and reaches no agent.
+ISSUES_TOKEN = os.environ.pop("FRIDAY_ISSUES_TOKEN", "")
+ISSUES_REPO = "Oluwatemmy/Friday"
 
 # Optional: where the Deploy button may put a built project. Each service is used only when its
 # token is set. Like the bot token, they are taken out of the environment: only the deploy
