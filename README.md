@@ -223,7 +223,9 @@ $C plugin install interfaces@interfaces
 
 Run without `su`, the same commands install for root, where Friday never looks.
 
-A build that has a user interface is told to decide a design direction before coding, to use real content with empty, loading and error states, to review the result with whatever design skills are installed, and to add motion last. It cannot open a browser, so it says that nobody has looked at the page.
+A build that has a user interface is told to decide a design direction before coding, to use real content with empty, loading and error states, to review the result with whatever design skills are installed, and to add motion last. It has no browser on the server. For a website or a web app it adds a workflow to the repository that takes screenshots with Playwright on GitHub Actions, at a phone width and a desktop width. The build looks at them, fixes what is wrong, looks at most twice, and sends you the last ones on Telegram.
+
+GitHub Actions minutes cost nothing on a public repository and are limited on a private one, so a build is told to spend them with care: Linux runners only, a time limit and a dependency cache on every job, a newer push stopping the older run, no scheduled runs, and no run started again only to see whether it passes. Its final message says how many runs it started.
 
 With `API_KEY_21ST` in `.env` (a key from [21st.dev](https://21st.dev/settings/api-keys)), a build may also search 21st.dev for components and fetch their code with the `21st` command-line tool. The key is handed to build jobs only, and the sandbox lets only a build reach `21st.dev`. Searching is free, but 21st allows only two component fetches a day on the free plan, so the build is told to compare search results first, fetch only what is hard to build well, and write buttons, cards, heroes and simple sections itself.
 
