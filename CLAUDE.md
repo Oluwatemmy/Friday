@@ -94,6 +94,11 @@ The tests need no `.env`, no network and no framework. They must pass before eve
 2. The owner merges. Never merge, never push to `main`, never force-push or rewrite pushed
    history unless the owner's own message asks for it.
 3. No Claude or Anthropic attribution in commits, pull requests, comments or files.
+   Commits and pull request titles follow Conventional Commits (`feat(chat): ...`). A pull
+   request's description uses the headings of `.github/PULL_REQUEST_TEMPLATE.md`: `gh pr create
+   --body` does not fill the template in, so write them yourself. Issues have two forms in
+   `.github/ISSUE_TEMPLATE/`, a problem and an idea. Left out on purpose for a one-person
+   project: a contributing guide, commit linting, code owners and Dependabot.
 4. Merging to `main` deploys by itself: GitHub runs the tests, then asks the server over SSH
    to run `friday-deploy`, which builds a new release, runs the tests again, waits up to
    two hours (`WAIT_MINUTES`; the workflow's own limit is 150 minutes) for a running job to finish, switches `/home/friday/current` and restarts the service. It rolls

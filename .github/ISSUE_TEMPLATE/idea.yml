@@ -1,0 +1,20 @@
+name: Idea
+description: Something the bot should do, or do differently.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: This repository is public. Leave out secrets, project names and anything private.
+  - type: textarea
+    id: what
+    attributes:
+      label: What it should do
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What this would make easier, or what goes wrong without it.
+    validations:
+      required: true
