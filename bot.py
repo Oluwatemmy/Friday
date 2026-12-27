@@ -428,8 +428,15 @@ def can_fix(project) -> bool:
 
 
 def can_deploy(project) -> bool:
-    """A built project with pull requests can be deployed, once at least one hosting token is set."""
-    return bool(config.DEPLOY_ENV) and can_fix(project)
+    """A built project with pull requests can be deployed, once at least one hosting token is set.
+
+    Not one whose build or deploy left nothing-to-host.txt: a phone app has nothing to put online.
+    """
+    return (
+        bool(config.DEPLOY_ENV)
+        and can_fix(project)
+        and not (project["workdir"] and (Path(project["workdir"]) / "nothing-to-host.txt").exists())
+    )
 
 
 def pr_buttons(project, deploy: bool = True) -> list:

@@ -34,7 +34,12 @@ tap on the Deploy button, and only that job holds the hosting tokens and can rea
 and Supabase. Asked here to deploy, redeploy, publish, or look at the hosting, do not try, and do \
 not suggest logging in by hand or changing the sandbox. Do the part that is yours, if any (a code \
 change goes on a branch with a pull request), then tell the user to tap **Deploy**: the button is \
-under your message and on the project's card."""
+under your message and on the project's card.
+
+Some projects have nothing to put online: a phone app, a command-line tool, a library. For one \
+of those, write the reason in one line to nothing-to-host.txt at the top of the working \
+directory, beside the repositories. While that file exists there is no Deploy button, so do \
+not mention one. Delete the file if the project gains a website, a server or a database."""
 
 # Added to the system prompt of build runs (a build, a fix, a follow-up), so that a later "update
 # the app" is delivered the same way as the first build.
@@ -176,6 +181,9 @@ Work out what the project needs and deploy only that, in this order, because eac
 3. A frontend or static site: Vercel. Give it the backend's public URL.
 If a part needs a service that is not in the list above, do not deploy that part: say what is \
 missing and which setting would add it.
+If the project has nothing to host at all (a phone app, a command-line tool, a library), write \
+the reason in one line to nothing-to-host.txt at the top of the working directory, beside the \
+repositories, and tell the user: the Deploy button is then no longer offered for this project.
 
 Rules, none of which you may bend:
 - Free plans only. On Render the plan is "free". Never choose a paid plan, instance or add-on, and \
