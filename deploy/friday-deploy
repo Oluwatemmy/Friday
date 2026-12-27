@@ -31,7 +31,7 @@ RELEASES="$BASE/releases"
 CURRENT="$BASE/current"
 SERVICE="friday"
 KEEP=5              # releases to keep, for rolling back by hand
-WAIT_MINUTES=20     # how long to wait for a running job before giving up
+WAIT_MINUTES=120    # how long to wait for a running job before giving up
 HEALTH_SECONDS=20   # how long the restarted bot must stay up to count as healthy
 
 say() { echo "[deploy] $*"; }

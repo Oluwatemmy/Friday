@@ -232,7 +232,7 @@ With `API_KEY_21ST` in `.env` (a key from [21st.dev](https://21st.dev/settings/a
 `.github/workflows/deploy.yml` runs the tests on every pull request. On a push to `main` it runs them again and then asks the server to deploy over SSH. The server does the work itself with `deploy/friday-deploy`:
 
 1. Fetches `main` into a new folder under `/home/friday/releases/`, installs the requirements and runs the tests there.
-2. Waits up to 20 minutes while a job is running, because a restart cuts a job off. If it is still running, the deploy fails and can be re-run from the Actions tab.
+2. Waits up to two hours while a job is running (a long build, such as an Android app, can take over an hour), because a restart cuts a job off. If it is still running, the deploy fails and can be re-run from the Actions tab.
 3. Points `/home/friday/current` at the new release and restarts the service.
 4. If the bot is not still running 20 seconds later, it points the link back, restarts again and fails the deploy.
 5. Leaves the outcome in a small file in the data folder. Within a minute the bot sends it to you on Telegram: which commit was deployed and how long it took, or why the deploy failed, and whether the service file or the deploy script now needs installing by hand.
