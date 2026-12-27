@@ -1119,6 +1119,26 @@ def test_build_runs_point_to_the_deploy_button_when_there_is_one():
         config.DEPLOY_ENV = old
 
 
+def test_only_a_build_gets_the_21st_key():
+    import prompts
+
+    old, sandbox = config.API_KEY_21ST, config.SANDBOX
+    try:
+        config.API_KEY_21ST, config.SANDBOX = "k", True
+        for mode in agent.MODES:
+            options = agent.agent_options(str(config.ROOT), mode)
+            told = prompts.USE_21ST in options.system_prompt["append"]
+            assert told == (mode == "build") and ("API_KEY_21ST" in options.env) == (mode == "build"), mode
+            if options.sandbox:  # the deploy job cannot reach it either
+                assert ("21st.dev" in options.sandbox["network"]["allowedDomains"]) == (mode == "build"), mode
+        config.API_KEY_21ST = ""  # no key: nothing is said, handed over or opened
+        options = agent.agent_options(str(config.ROOT), "build")
+        assert prompts.USE_21ST not in options.system_prompt["append"] and options.env == {}
+        assert "21st.dev" not in options.sandbox["network"]["allowedDomains"]
+    finally:
+        config.API_KEY_21ST, config.SANDBOX = old, sandbox
+
+
 if __name__ == "__main__":
     for name, check in list(globals().items()):
         if name.startswith("test_"):

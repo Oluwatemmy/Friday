@@ -19,7 +19,7 @@ from claude_agent_sdk import (
 )
 
 import config
-from prompts import CHAT, DESIGN, SEND_FILES, SYSTEM_APPEND, USE_DEPLOY_BUTTON
+from prompts import CHAT, DESIGN, SEND_FILES, SYSTEM_APPEND, USE_21ST, USE_DEPLOY_BUTTON
 
 READ_ONLY_TOOLS = ["WebSearch", "WebFetch", "Read", "Write", "Edit", "Glob", "Grep", "Skill"]
 
@@ -180,7 +180,8 @@ def sandbox_settings(deploy: bool = False) -> dict | None:
         "failIfUnavailable": True,
         "allowUnsandboxedCommands": False,
         "network": {
-            "allowedDomains": config.SANDBOX_DOMAINS + (config.DEPLOY_DOMAINS if deploy else []),
+            "allowedDomains": config.SANDBOX_DOMAINS
+            + (config.DEPLOY_DOMAINS if deploy else ["21st.dev"] if config.API_KEY_21ST else []),
             "strictAllowlist": True,
         },
         "filesystem": {
@@ -269,6 +270,8 @@ def chat_server(start: Callable[[str, str, str], Awaitable[str]]):
 def agent_options(cwd: str, mode: str, resume: str | None = None, chat_tools=None) -> ClaudeAgentOptions:
     chat = mode == "chat"
     append = SYSTEM_APPEND + (CHAT if chat else "") + (SEND_FILES + DESIGN if mode == "build" else "")
+    if mode == "build" and config.API_KEY_21ST:
+        append += USE_21ST
     if mode == "build" and config.DEPLOY_ENV:  # there is a Deploy button to point at
         append += USE_DEPLOY_BUTTON
     return ClaudeAgentOptions(
@@ -287,7 +290,12 @@ def agent_options(cwd: str, mode: str, resume: str | None = None, chat_tools=Non
                 HookMatcher(matcher="Bash", hooks=[_attribution_guard] + ([_deploy_guard] if mode == "deploy" else [])),
             ]
         },
-        env=dict(config.DEPLOY_ENV) if mode == "deploy" else {},  # no other stage gets the hosting tokens
+        # No other stage gets the hosting tokens. A build gets the 21st key, if there is one, and nothing else.
+        env=dict(config.DEPLOY_ENV)
+        if mode == "deploy"
+        else {"API_KEY_21ST": config.API_KEY_21ST}
+        if mode == "build" and config.API_KEY_21ST
+        else {},
         # Only these stages have a shell.
         sandbox=sandbox_settings(deploy=mode == "deploy") if mode in SHELL_MODES else None,
         **MODES[mode],

@@ -225,6 +225,8 @@ Run without `su`, the same commands install for root, where Friday never looks.
 
 A build that has a user interface is told to decide a design direction before coding, to use real content with empty, loading and error states, to review the result with whatever design skills are installed, and to add motion last. It cannot open a browser, so it says that nobody has looked at the page.
 
+With `API_KEY_21ST` in `.env` (a key from [21st.dev](https://21st.dev/settings/api-keys)), a build may also search 21st.dev for components and fetch their code with the `21st` command-line tool. The key is handed to build jobs only, and the sandbox lets only a build reach `21st.dev`. Fetching a component's code counts against your 21st allowance.
+
 ### Automatic deploy on merge to main
 
 `.github/workflows/deploy.yml` runs the tests on every pull request. On a push to `main` it runs them again and then asks the server to deploy over SSH. The server does the work itself with `deploy/friday-deploy`:
