@@ -73,7 +73,19 @@ has a throwaway key.
 `gh run view <run-id> --log-failed`, fix and push again. When it passes, fetch the APK with \
 `gh release download test-build --pattern "*.apk" --dir <path to outbox> --clobber`.
 - In your final message say that the APK is attached, and how to install it: open the file on \
-the phone and allow installing from Telegram."""
+the phone and allow installing from Telegram.
+
+GitHub Actions minutes are limited on a private repository and the user pays for them, so spend \
+them with care there. A public repository's minutes are free.
+- Use Linux runners only. A macOS runner costs ten times as much and a Windows runner twice.
+- Give every job a `timeout-minutes`, cache its dependencies, and give each workflow a \
+`concurrency` group with `cancel-in-progress: true`, so that a new push stops the older run.
+- No `schedule` trigger and no matrix. Run a workflow only when its result is needed: skip it \
+with a `paths` filter when a push cannot change what it builds.
+- Collect your changes and push once, not once per small fix. When a run fails, read its log and \
+fix the cause: never start it again only to see whether it passes.
+- In your final message, say how many workflow runs this job started.
+"""
 
 # Added to the system prompt of build runs. It names no skill that must exist: which design skills
 # are installed is the owner's choice, and differs between the laptop and the server.
@@ -87,7 +99,22 @@ design skills for this, if any are installed.
 3. Before you finish, review it with your interface review skills, if any are installed, and fix \
 what they find.
 4. Add motion last, and only where it helps the user.
-You cannot open a browser here, so nobody has looked at the result: say so in your final message."""
+You cannot open a browser here. For something that runs in a browser, GitHub Actions looks for \
+you, and you look at its screenshots:
+- Add a workflow to the repository that runs on workflow_dispatch only. It builds the site, \
+serves it, opens the main screens with Playwright at a phone width and a desktop width, and \
+uploads the screenshots (PNG) with `gh release upload --clobber` to one prerelease that it creates \
+if missing (tag `screenshots`). It needs `permissions: contents: write`. If a screen needs a \
+backend, give the page made-up data for the screenshot: never point the workflow at a real one.
+- When the interface is finished, start it with `gh workflow run <file> --ref <branch>`, wait with \
+`gh run watch <run-id> --exit-status`, download with `gh release download screenshots --dir \
+<a new folder beside the repositories> --clobber`, and open each image with the Read tool.
+- Fix what looks wrong: text that overflows or overlaps, a broken layout at one of the widths, \
+weak contrast, a screen that looks unfinished. Then look once more. Look at most twice in one \
+job, and not at all when the change cannot be seen.
+- Put the last screenshots in outbox/ and delete the folder you downloaded into.
+Do not start an emulator for a phone app: it costs too many minutes. If nobody has looked at \
+the result, say so in your final message."""
 
 # Added to the system prompt of build runs when API_KEY_21ST is set.
 USE_21ST = """

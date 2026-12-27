@@ -173,6 +173,15 @@ and Linux less, so explain each step plainly: what it does and what to expect.
   server on 2026-12-27. No build has run a `21st` command yet.
 - `prompts.DESIGN` is added to build runs: the rules for work with a user interface. It names no
   particular skill, so it holds whichever design plugins are installed.
+- No browser runs on the server (2 CPUs and 4 GB, shared with other software). `prompts.DESIGN`
+  has a build add a `workflow_dispatch` workflow that takes Playwright screenshots on GitHub
+  Actions and uploads them to a `screenshots` prerelease, which the build downloads and reads.
+  The owner chose this on 2026-12-27. Do not propose a browser on the server again.
+- Actions minutes: projects live in the `Oluwatemmy-labs` organization, which is on GitHub's
+  free plan (checked 2026-12-27). Minutes are counted against the owner of a repository, so
+  the organization's own allowance applies to them, not the owner's personal plan. The end
+  of `prompts.SEND_FILES` tells every build to spend minutes with care on a private
+  repository. The owner asked for that on 2026-12-27. It is prompt only, with no code behind it.
 
 ## Things that expire
 
@@ -270,6 +279,8 @@ Ideas raised and not started. Ask the owner before building any of them:
   `nothing-to-host.txt` hiding the Deploy button.
 - Filing an issue from the conversation: the draft, the button and `gh issue create` with the
   second token. Never run against real GitHub.
+- Screenshots from GitHub Actions: a build adding the Playwright workflow, reading the
+  screenshots and sending them. Never run.
 - Not yet tried in a real chat: an image, a voice note through Groq, `title.txt` naming a new
   project or a new conversation, and `/rename`. (`/resume` reopening an earlier session was seen on 2026-12-27.)
 - The deploy stage, in part. Never run yet: the refusal of a delete or of a paid Render plan.
