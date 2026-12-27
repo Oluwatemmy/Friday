@@ -1082,8 +1082,9 @@ def test_files_left_in_the_outbox_are_sent_once():
 
     # Learned from the first Android build: an artifact cannot be fetched from here, and the key stays out of git.
     for words in ("gh release download", "is blocked from the storage", "never commit it", "gh secret set",
-                  "you have no tool for sending one and need none"):
+                  "you have no tool for sending one and need none", "keep no second"):
         assert words in prompts.SEND_FILES, words
+    assert "cannot reach this machine" in prompts.SYSTEM_APPEND  # every stage: the user is on a phone
     for mode in agent.MODES:  # only a build is told about the outbox, and only a build's result sends it
         assert (prompts.SEND_FILES in appended(mode)) == (mode == "build"), mode
 

@@ -117,6 +117,9 @@ Each has a check in `test_friday.py`. Do not weaken one without the owner asking
   text, and starts no job.
 - The hosting tokens are handed only to the deploy stage, which starts only from the user's tap.
   That stage is refused the plain forms of deleting on a hosting account and of a paid Render plan.
+- (Prompt only, no code behind it.) Every stage is told the user is on a phone and cannot reach
+  the server: no job may send them there for a command or a file. The owner asked for this on
+  2026-12-27, and for jobs not to fill the server's disk, which other software shares.
 - A job's files reach the user only from `outbox/` in the project folder, after a job with a shell: plain
   files in that folder itself, never a link.
 - A project's pull request is merged only by the user's tap on the merge button, by the bot
