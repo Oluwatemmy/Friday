@@ -217,7 +217,11 @@ Ideas raised and not started. Ask the owner before building any of them:
   carries no buttons.
 - Sending files and Android apps: a file left in `outbox/` arriving on Telegram, and an APK built
   by GitHub Actions, fetched from the `test-build` prerelease with the sandbox on and sent. The
-  server's `GH_TOKEN` already has Workflows (write) and Actions (read).
+  server's `GH_TOKEN` already has Workflows (write) and Actions (read). A first Android build
+  (a voice notes app, 2026-12-26) passed its checks on GitHub but sent nothing: it kept the APK
+  as a workflow artifact, which the sandbox cannot download, and the token could not set the
+  signing secrets (403: it needs Secrets, read and write). The prompt now demands a release
+  and secrets; neither has run yet.
 - Not yet tried in a real chat: an image, a voice note through Groq, `title.txt` naming a new
   project or a new conversation, `/rename`, and `/resume` reopening an earlier session.
 - The deploy stage, in part. Never run yet: the refusal of a delete or of a paid Render plan.

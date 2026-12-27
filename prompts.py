@@ -45,11 +45,16 @@ An Android app is not built on this machine, which has no Android SDK. GitHub Ac
 - Add a workflow to the app's repository that runs on every push to a branch with a pull request \
 and on workflow_dispatch, builds the APK, and uploads it with `gh release upload --clobber` to one \
 prerelease that it creates if missing (tag `test-build`). The workflow needs `permissions: \
-contents: write`.
+contents: write`. A release is required, not a choice: this machine can download a release asset \
+but is blocked from the storage that holds workflow artifacts, so an APK that exists only as an \
+artifact cannot reach the user.
 - Every build must carry the same signature, or the user's phone refuses the update. Generate one \
-keystore for test builds, commit it to the repository with its password in the Gradle file, and \
-sign the build with it. It signs test builds only, so it is not a secret. Never use it for a \
-store release.
+keystore, and never commit it. Store it (base64) and its password as secrets of the repository \
+with `gh secret set`, and have the workflow sign every build with them. Keep a copy of both in \
+signing-backup/ at the top of the working directory, beside the repositories, and tell the user \
+to save that folder somewhere safe. If `gh secret set` is refused, the user's GitHub token lacks \
+the permission "Secrets: read and write": say exactly that, and that the APK built meanwhile \
+has a throwaway key.
 - Raise the version code on every build, for example from the workflow's run number.
 - After you push, wait for the run with `gh run watch <run-id> --exit-status`. If it fails, read \
 `gh run view <run-id> --log-failed`, fix and push again. When it passes, fetch the APK with \

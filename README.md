@@ -361,9 +361,10 @@ Things to know:
 
 A build, a fix or a follow-up can leave files in the project's `outbox/` folder. They are sent to you on Telegram after its last message, and the folder is emptied. Telegram limits a bot to 50 MB a file, so anything over 45 MB is named, not sent.
 
-The machine running Friday has no Android tools, so an Android app is built by GitHub Actions in the app's own repository. The workflow builds the APK on every push to the pull request's branch and keeps the latest one on a prerelease called `test-build`. Friday waits for the run, downloads the APK and sends it. Test builds are all signed with one key kept in the repository, so a newer APK installs over the older one. Ask for a change in a follow-up and you get the updated APK the same way.
+The machine running Friday has no Android tools, so an Android app is built by GitHub Actions in the app's own repository. The workflow builds the APK on every push to the pull request's branch and keeps the latest one on a prerelease called `test-build`. Friday waits for the run, downloads the APK and sends it. Every build is signed with one key, kept as secrets of the repository and never committed, so a newer APK installs over the older one. A copy of the key is left in the project folder under `signing-backup/`: save it somewhere safe, because without it no later build can update the installed app. Ask for a change in a follow-up and you get the updated APK the same way.
 
-- With a fine-grained `GH_TOKEN`, add two permissions: **Workflows: read and write** (to push the workflow file) and **Actions: read** (to wait for the run).
+- With a fine-grained `GH_TOKEN`, add three permissions: **Workflows: read and write** (to push the workflow file), **Actions: read** (to wait for the run) and **Secrets: read and write** (to store the signing key).
+- The APK must come from a release. With the sandbox on, the machine cannot reach the storage that holds workflow artifacts, so the build is told to publish a release and download from it.
 - A private repository uses your GitHub Actions minutes. The free plan includes 2,000 a month.
 
 ### The projects menu
