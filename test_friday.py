@@ -546,11 +546,21 @@ def test_pull_requests_are_watched_without_reading_their_text():
         assert buttons.inline_keyboard[0][0].callback_data == f"deploy:{pid}"
         asyncio.run(bot.check_prs(Bot()))
         assert len(Bot.sent) == 2
+        # While another pull request is open, the merge comes with the merge button, not Deploy.
+        third, fourth = "https://github.com/me/app/pull/5", "https://github.com/me/app/pull/6"
+        db.update(pid, touch=False, prs=third + "\n" + fourth, pr_seen=None)
+        state[third] = state[fourth] = {"open": True, "sha": "bbb", "n": 0, "failed": False}
+        asyncio.run(bot.check_prs(Bot()))
+        state[third] = {"open": False, "merged": True}
+        asyncio.run(bot.check_prs(Bot()))
+        chat, text, buttons = Bot.sent[-1]
+        assert len(Bot.sent) == 3 and "still open" in text and "Tap Deploy" not in text
+        assert [row[0].callback_data for row in buttons.inline_keyboard] == [f"merge:{pid}", f"fix:{pid}"]
         config.DEPLOY_ENV = {}
         db.update(pid, touch=False, prs=other, pr_seen=None)
         state[other] = {"open": False, "merged": True}
         asyncio.run(bot.check_prs(Bot()))
-        assert len(Bot.sent) == 2  # no hosting token: no Deploy button, so nothing to say
+        assert len(Bot.sent) == 3  # no hosting token: no Deploy button, so nothing to say
     finally:
         bot.pr_state = real
         bot.RUNNING.pop(pid, None)
@@ -1071,8 +1081,10 @@ def test_files_left_in_the_outbox_are_sent_once():
         return agent.agent_options(str(config.ROOT), mode).system_prompt["append"]
 
     # Learned from the first Android build: an artifact cannot be fetched from here, and the key stays out of git.
-    for words in ("gh release download", "is blocked from the storage", "never commit it", "gh secret set"):
+    for words in ("gh release download", "is blocked from the storage", "never commit it", "gh secret set",
+                  "you have no tool for sending one and need none", "keep no second"):
         assert words in prompts.SEND_FILES, words
+    assert "cannot reach this machine" in prompts.SYSTEM_APPEND  # every stage: the user is on a phone
     for mode in agent.MODES:  # only a build is told about the outbox, and only a build's result sends it
         assert (prompts.SEND_FILES in appended(mode)) == (mode == "build"), mode
 

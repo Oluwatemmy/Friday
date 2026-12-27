@@ -6,6 +6,7 @@ up; documentation-only pull requests are left out.
 
 ## 2026-12-27
 
+- A build is told plainly that `outbox/` is how a file reaches you and that it needs no tool for it: the second Android build fetched the signed APK and left it beside the repositories. The message for a merge offers **Deploy** only once no pull request is open, and the merge button says so when the project is busy. Every stage is told that you are on a phone and cannot reach the server, so it must not send you there for a command or a file, and a build is told to delete downloads and build outputs it no longer needs. (#32)
 - Android builds are told to publish the APK as a release, which the sandbox can download, and to keep the signing key in the repository's secrets instead of committing it. Found by the first real Android build. (#31)
 
 ## 2026-12-26

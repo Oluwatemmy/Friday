@@ -312,11 +312,12 @@ async def check_prs(bot) -> None:
             )
         # A merge changes what is online only after a deploy, so it is told where there is a button for that.
         if merged and can_deploy(project):
-            buttons = InlineKeyboardMarkup([[InlineKeyboardButton("Deploy", callback_data=f"deploy:{project['id']}")]])
+            project = db.get(project["id"])  # with what was just learnt: Deploy only once none is open
+            last = "Another pull request is still open." if open_prs(project) else "Tap Deploy to put main online."
             await bot.send_message(
                 project["chat_id"],
-                f"\"{project['title']}\": merged\n\n" + "\n".join(merged) + "\n\nTap Deploy to put main online.",
-                reply_markup=buttons,
+                f"\"{project['title']}\": merged\n\n" + "\n".join(merged) + f"\n\n{last}",
+                reply_markup=InlineKeyboardMarkup(pr_buttons(project)),
             )
 
 
@@ -1023,7 +1024,12 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await start_stage(context, chat_id, project["id"], "build", prompts.FIX.format(prs=project["prs"]))
     elif action == "merge":
         if not can_fix(project):
-            await context.bot.send_message(chat_id, "There is no finished pull request to merge for this project right now.")
+            await context.bot.send_message(
+                chat_id,
+                "This project is busy with a job. Tap again when it has finished."
+                if project["id"] in RUNNING
+                else "There is no finished pull request to merge for this project right now.",
+            )
             return
         seen = json.loads(project["pr_seen"] or "{}")
         merged, problems = [], []

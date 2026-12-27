@@ -359,7 +359,7 @@ Things to know:
 
 ### Files and Android apps
 
-A build, a fix or a follow-up can leave files in the project's `outbox/` folder. They are sent to you on Telegram after its last message, and the folder is emptied. Telegram limits a bot to 50 MB a file, so anything over 45 MB is named, not sent.
+A build, a fix or a follow-up can leave files in the project's `outbox/` folder. They are sent to you on Telegram after its last message, and the folder is emptied. Telegram limits a bot to 50 MB a file, so anything over 45 MB is named, not sent. The file itself stays where it was made (an Android APK is built and kept on GitHub, in the repository's releases): the copy on the server exists only to be sent, and is removed afterwards. Friday is told that you are on a phone: it should never ask you to run a command on the server or to copy a file from it. An Android app's signing key is the one thing it keeps there, in the project's `signing-backup/` folder, as well as in the repository's secrets.
 
 The machine running Friday has no Android tools, so an Android app is built by GitHub Actions in the app's own repository. The workflow builds the APK on every push to the pull request's branch and keeps the latest one on a prerelease called `test-build`. Friday waits for the run, downloads the APK and sends it. Every build is signed with one key, kept as secrets of the repository and never committed, so a newer APK installs over the older one. A copy of the key is left in the project folder under `signing-backup/`: save it somewhere safe, because without it no later build can update the installed app. Ask for a change in a follow-up and you get the updated APK the same way.
 
