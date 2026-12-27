@@ -251,8 +251,9 @@ Ideas raised and not started. Ask the owner before building any of them:
   no tool for sending files. The prompt now says the folder is the way and no tool is needed.
   A file arriving from `outbox/` was then seen: asked to move the APK there, the build did, and
   the 33 MB file came on Telegram. A later redesign of the app then sent its APK and
-  screenshots through `outbox/` without being told to. Not yet seen: an update installed over
-  the first APK, and `nothing-to-host.txt` hiding the Deploy button.
+  screenshots through `outbox/` without being told to. That second APK installed on the owner's phone as
+  an update over the first, so the signing key in the repository's secrets works. Not yet seen:
+  `nothing-to-host.txt` hiding the Deploy button.
 - Not yet tried in a real chat: an image, a voice note through Groq, `title.txt` naming a new
   project or a new conversation, and `/rename`. (`/resume` reopening an earlier session was seen on 2026-12-27.)
 - The deploy stage, in part. Never run yet: the refusal of a delete or of a paid Render plan.
