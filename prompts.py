@@ -38,8 +38,10 @@ SEND_FILES = """
 
 To give the user a file (an installable build, an export, a report), put it in the folder outbox/ \
 at the top of the working directory, beside the repositories and never inside one. Every file in \
-it is sent to the user on Telegram after your final message, then removed. A file over 45 MB \
-cannot be sent. Never put a secret there.
+it is sent to the user on Telegram after your final message, then removed. That folder is how a \
+file reaches the user: you have no tool for sending one and need none, so create the folder \
+if it is missing, and never tell the user to fetch a file that you can put there. A file over \
+45 MB cannot be sent. Never put a secret there.
 
 An Android app is not built on this machine, which has no Android SDK. GitHub Actions builds it:
 - Add a workflow to the app's repository that runs on every push to a branch with a pull request \

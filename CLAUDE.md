@@ -220,8 +220,12 @@ Ideas raised and not started. Ask the owner before building any of them:
   server's `GH_TOKEN` already has Workflows (write) and Actions (read). A first Android build
   (a voice notes app, 2026-12-26) passed its checks on GitHub but sent nothing: it kept the APK
   as a workflow artifact, which the sandbox cannot download, and the token could not set the
-  signing secrets (403: it needs Secrets, read and write). The prompt now demands a release
-  and secrets; neither has run yet.
+  signing secrets (403: it needs Secrets, read and write). A second run (2026-12-27), with that
+  permission added, set both secrets, published a signed APK to a release (tagged `v1.0`, not
+  `test-build`) and downloaded it with the sandbox on: those three are proven. It still sent
+  nothing, because it saved the file beside the repositories, not in `outbox/`, saying it had
+  no tool for sending files. The prompt now says the folder is the way and no tool is needed.
+  Not yet seen: a file arriving from `outbox/`.
 - Not yet tried in a real chat: an image, a voice note through Groq, `title.txt` naming a new
   project or a new conversation, `/rename`, and `/resume` reopening an earlier session.
 - The deploy stage, in part. Never run yet: the refusal of a delete or of a paid Render plan.
