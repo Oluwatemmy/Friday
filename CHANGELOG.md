@@ -4,6 +4,10 @@ What changed in Friday, newest first, by the day it was merged. Each line ends w
 request. Add a line here in every pull request that changes what the bot does or how it is set
 up; documentation-only pull requests are left out.
 
+## 2026-12-27
+
+- Android builds are told to publish the APK as a release, which the sandbox can download, and to keep the signing key in the repository's secrets instead of committing it. Found by the first real Android build. (#31)
+
 ## 2026-12-26
 
 - A **Merge the pull request** button under a build's result and on the project's card. **Deploy** shows only once no pull request is open, the fix button only while one is, and a deploy's own result no longer offers Deploy again. (#29)
