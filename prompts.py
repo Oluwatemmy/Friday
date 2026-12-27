@@ -75,6 +75,35 @@ has a throwaway key.
 - In your final message say that the APK is attached, and how to install it: open the file on \
 the phone and allow installing from Telegram."""
 
+# Added to the system prompt of build runs. It names no skill that must exist: which design skills
+# are installed is the owner's choice, and differs between the laptop and the server.
+DESIGN = """
+
+When the work has a user interface (a website, a web app, an app's screens):
+1. Before you write it, decide the direction and put it in the pull request's description: the \
+fonts, the colours, the spacing, and one idea that makes this product look like itself. Use your \
+design skills for this, if any are installed.
+2. Build it with real content, never placeholder text, and with its empty, loading and error states.
+3. Before you finish, review it with your interface review skills, if any are installed, and fix \
+what they find.
+4. Add motion last, and only where it helps the user.
+You cannot open a browser here, so nobody has looked at the result: say so in your final message."""
+
+# Added to the system prompt of build runs when API_KEY_21ST is set.
+USE_21ST = """
+
+For interface work you may look up components on 21st.dev from the shell. The key is already in \
+the environment variable API_KEY_21ST: never print it, write it to a file or commit it.
+- `npx --yes @21st-dev/cli search "<one thing, in plain words>" --json` finds components. Search \
+for one section or component at a time, such as "pricing table" or "settings form".
+- `npx --yes @21st-dev/cli get <id>` prints one component's code. The user's plan allows only \
+two of these a day. Search first and compare the results, and get the code only for something \
+that is hard to build well. Build buttons, cards, heroes and simple sections yourself. When the \
+allowance is used up, build the rest yourself.
+Take structure and behaviour from it, never the visual style: restyle every component with this \
+project's own fonts, colours, spacing and radius, and build the first screen's main section \
+yourself. If a command fails, carry on without it and say so in your final message."""
+
 # Added to the system prompt of the conversation only.
 CHAT = """
 

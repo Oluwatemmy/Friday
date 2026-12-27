@@ -212,6 +212,21 @@ su - friday -c "$c plugin list"
 
 Change `python3.14` to the server's Python version; `find /home/friday/current/ -name claude -path '*_bundled*'` prints the exact path. Plugins are kept in `/home/friday/.claude/plugins`, so a deploy does not remove them, and the next job uses them without a restart. To check, ask the bot in the conversation which skills it has. Each installed skill adds to what every job reads, so install the ones that change what gets built.
 
+A plugin from outside the built-in directory needs its source added first, and is installed by its full name. Open a shell as that user (`su - friday`), then:
+
+```
+cd /home/friday/current/.venv/lib/python3.14
+C=site-packages/claude_agent_sdk/_bundled/claude
+$C plugin marketplace add jakubkrehel/skills
+$C plugin install interfaces@interfaces
+```
+
+Run without `su`, the same commands install for root, where Friday never looks.
+
+A build that has a user interface is told to decide a design direction before coding, to use real content with empty, loading and error states, to review the result with whatever design skills are installed, and to add motion last. It cannot open a browser, so it says that nobody has looked at the page.
+
+With `API_KEY_21ST` in `.env` (a key from [21st.dev](https://21st.dev/settings/api-keys)), a build may also search 21st.dev for components and fetch their code with the `21st` command-line tool. The key is handed to build jobs only, and the sandbox lets only a build reach `21st.dev`. Searching is free, but 21st allows only two component fetches a day on the free plan, so the build is told to compare search results first, fetch only what is hard to build well, and write buttons, cards, heroes and simple sections itself.
+
 ### Automatic deploy on merge to main
 
 `.github/workflows/deploy.yml` runs the tests on every pull request. On a push to `main` it runs them again and then asks the server to deploy over SSH. The server does the work itself with `deploy/friday-deploy`:

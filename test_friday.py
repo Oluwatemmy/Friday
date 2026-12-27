@@ -1097,6 +1097,7 @@ def test_files_left_in_the_outbox_are_sent_once():
     assert "cannot reach this machine" in prompts.SYSTEM_APPEND  # every stage: the user is on a phone
     for mode in agent.MODES:  # only a build is told about the outbox, and only a build's result sends it
         assert (prompts.SEND_FILES in appended(mode)) == (mode == "build"), mode
+        assert (prompts.DESIGN in appended(mode)) == (mode == "build"), mode  # so are the rules for an interface
 
 
 def test_build_runs_point_to_the_deploy_button_when_there_is_one():
@@ -1116,6 +1117,27 @@ def test_build_runs_point_to_the_deploy_button_when_there_is_one():
         assert prompts.USE_DEPLOY_BUTTON not in appended("build")  # no token, no button to point at
     finally:
         config.DEPLOY_ENV = old
+
+
+def test_only_a_build_gets_the_21st_key():
+    import prompts
+
+    old, sandbox = config.API_KEY_21ST, config.SANDBOX
+    try:
+        config.API_KEY_21ST, config.SANDBOX = "k", True
+        for mode in agent.MODES:
+            options = agent.agent_options(str(config.ROOT), mode)
+            told = prompts.USE_21ST in options.system_prompt["append"]
+            assert told == (mode == "build") and ("API_KEY_21ST" in options.env) == (mode == "build"), mode
+            if options.sandbox:  # the deploy job cannot reach it either
+                assert ("21st.dev" in options.sandbox["network"]["allowedDomains"]) == (mode == "build"), mode
+        assert "two of these a day" in prompts.USE_21ST
+        config.API_KEY_21ST = ""  # no key: nothing is said, handed over or opened
+        options = agent.agent_options(str(config.ROOT), "build")
+        assert prompts.USE_21ST not in options.system_prompt["append"] and options.env == {}
+        assert "21st.dev" not in options.sandbox["network"]["allowedDomains"]
+    finally:
+        config.API_KEY_21ST, config.SANDBOX = old, sandbox
 
 
 if __name__ == "__main__":

@@ -30,6 +30,8 @@ TELEGRAM_BOT_TOKEN = os.environ.pop("TELEGRAM_BOT_TOKEN", "")
 ALLOWED_USER_ID = int(os.environ.get("ALLOWED_USER_ID") or 0)
 # Optional: a Groq key, used only to turn a voice note into text. Kept from the agents likewise.
 GROQ_API_KEY = os.environ.pop("GROQ_API_KEY", "")
+# Optional: a 21st.dev key. Handed to build runs only, which may then look up interface components.
+API_KEY_21ST = os.environ.pop("API_KEY_21ST", "")
 
 # Optional: where the Deploy button may put a built project. Each service is used only when its
 # token is set. Like the bot token, they are taken out of the environment: only the deploy
