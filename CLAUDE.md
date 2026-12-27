@@ -30,7 +30,8 @@ Claude session. Only the build, fix and deploy jobs have a shell.
 
 The conversation is a hidden row in the same table with the stage `chat`. A plain message goes
 to the open project (the `active` table), or to the conversation when none is open. Its agent
-gets two in-process tools, `start_research` and `start_plan`, defined in `agent.py`. Each
+gets five in-process tools, defined in `agent.py`: `start_research` and `start_plan`, and
+`list_projects`, `open_project` and `rename_project` (`manage_from_chat` in `bot.py`). Each
 conversation's Claude session is listed in the `conversations` table: `/new` starts another and
 `/resume` puts an earlier session back on the hidden row.
 
@@ -109,8 +110,10 @@ Each has a check in `test_friday.py`. Do not weaken one without the owner asking
 - The Telegram token is removed from the environment before any agent starts.
 - File tools cannot leave the project folder (read-only access to installed skills excepted).
 - No shell before the user approves a plan.
-- The conversation has no shell and can start only a research or a plan job. It cannot
-  approve, build, or write to an existing project.
+- The conversation has no shell and can start only a research or a plan job. Of the projects
+  that exist it can list them, rename one, and open one, which only changes where the user's
+  next messages go. It cannot approve, build, remove a project, or pass any text on to one:
+  it reads web pages, so its words must never reach a job that has a shell.
 - No Claude attribution: set in the agent's settings, checked on every shell command, and
   stated in every prompt.
 - With `SANDBOX=1` a build fails if the sandbox cannot start. It never runs unconfined.

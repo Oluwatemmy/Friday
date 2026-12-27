@@ -318,7 +318,7 @@ Day to day:
 
 With no project open, every message goes to the conversation. It can search the web, read pages you link, and keep notes when you ask it to remember something. It cannot run commands or build anything.
 
-When you ask it to research a topic for project ideas, or to plan a project, it starts that as a project, exactly as `/research` and `/plan` do. Starting or opening a project **opens** it: from then on your messages are follow-ups to that project. Send `/chat`, or tap **Back to chat** on the project's card, to return to the conversation. A project that is working keeps working after you leave it and still reports when it is done.
+When you ask it to research a topic for project ideas, or to plan a project, it starts that as a project, exactly as `/research` and `/plan` do. You can also ask it which projects you have, to open one ("open the voice notes app") or to rename one: it does the same as `/projects` and `/rename`. Opening sends you the project's card with its buttons. It does not pass your message on to the project, so say what you want changed once the project is open, and it cannot remove a project: tap **Remove** on the card for that. Starting or opening a project **opens** it: from then on your messages are follow-ups to that project. Send `/chat`, or tap **Back to chat** on the project's card, to return to the conversation. A project that is working keeps working after you leave it and still reports when it is done.
 
 **Images.** A photo, a screenshot or an image sent as a file goes wherever your text would: to the open project, or to the conversation. It is saved in that project's folder under `uploads/` and the agent opens it. Write what you want in the caption; without one it is asked to look at the image.
 

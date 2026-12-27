@@ -545,7 +545,8 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
         # start_stage needs only these two things from a handler's context.
         context = SimpleNamespace(bot=bot, application=app)
         tools = chat_server(
-            lambda start_mode, text, name: start_from_chat(context, chat_id, start_mode, text, name)
+            lambda start_mode, text, name: start_from_chat(context, chat_id, start_mode, text, name),
+            lambda name, args: manage_from_chat(bot, chat_id, name, args),
         )
 
     async def on_progress(action: str) -> None:
@@ -735,6 +736,40 @@ async def start_from_chat(context, chat_id: int, mode: str, text: str, title: st
         f"Started as the project \"{short_title(title)}\". It reports to the user by itself when it is done. "
         "That project is now open: the user's next messages go to it, until they send /chat to come back here."
     )
+
+
+async def manage_from_chat(bot, chat_id: int, name: str, args: dict) -> str:
+    """List, open or rename a project for the conversation. Returns what to tell its agent.
+
+    Opening only changes where the user's next messages go: no text is passed on, so the
+    conversation, which reads web pages, still cannot write to a project or set a build going.
+    Nothing is removed from here either: that takes the user's tap on the project's card.
+    """
+    if name == "list_projects":
+        projects = db.list_for(chat_id)
+        return "\n".join(f"{p['id']}: {p['title']} ({status_of(p)})" for p in projects) or "No projects yet."
+    try:
+        project = db.get(int(args.get("id")))
+    except (TypeError, ValueError):
+        project = None
+    if not project or project["chat_id"] != chat_id or project["stage"] == "chat":
+        return "There is no project with that id. Call list_projects for the ids."
+    if name == "rename_project":
+        title = short_title(" ".join(str(args.get("title") or "").split()))
+        if not title:
+            return "Not renamed: give the new name as title."
+        db.update(project["id"], touch=False, title=title)
+        return f"Renamed to \"{title}\"."
+    if name == "open_project":
+        db.set_active(chat_id, project["id"])
+        text, buttons = project_card(project)
+        await bot.send_message(chat_id, text, reply_markup=buttons)
+        return (
+            f"Opened \"{project['title']}\", and sent the user its card with its buttons. Their next messages "
+            "go to that project, not to you, until they send /chat. Nothing was passed on to it: if the user "
+            "asked for a change to it, tell them to send that again now."
+        )
+    return "There is no such tool."
 
 
 # --- handlers -----------------------------------------------------------
