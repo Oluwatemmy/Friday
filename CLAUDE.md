@@ -94,8 +94,8 @@ The tests need no `.env`, no network and no framework. They must pass before eve
    history unless the owner's own message asks for it.
 3. No Claude or Anthropic attribution in commits, pull requests, comments or files.
 4. Merging to `main` deploys by itself: GitHub runs the tests, then asks the server over SSH
-   to run `friday-deploy`, which builds a new release, runs the tests again, waits for a
-   running job to finish, switches `/home/friday/current` and restarts the service. It rolls
+   to run `friday-deploy`, which builds a new release, runs the tests again, waits up to
+   two hours (`WAIT_MINUTES`; the workflow's own limit is 150 minutes) for a running job to finish, switches `/home/friday/current` and restarts the service. It rolls
    back if the bot is not still up 20 seconds later.
 5. A deploy never installs `deploy/friday.service` or `deploy/friday-deploy` on the server:
    both run with root's authority, so the owner installs them by hand. When a pull request

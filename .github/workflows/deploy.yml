@@ -27,7 +27,7 @@ jobs:
     # Never from a pull request: those must not reach the deploy key.
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 150  # the server waits up to two hours for a running job
     concurrency:
       group: deploy
       cancel-in-progress: false
