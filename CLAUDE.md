@@ -122,6 +122,9 @@ Each has a check in `test_friday.py`. Do not weaken one without the owner asking
 - (Prompt only, no code behind it.) Every stage is told the user is on a phone and cannot reach
   the server: no job may send them there for a command or a file. The owner asked for this on
   2026-12-27, and for jobs not to fill the server's disk, which other software shares.
+- The 21st key is handed only to a build, which is also the only stage whose sandbox may reach
+  `21st.dev`. It is the one secret a build holds: a build reads web pages, so treat that key as
+  one that could leak, and never add a more valuable one the same way.
 - A job's files reach the user only from `outbox/` in the project folder, after a job with a shell: plain
   files in that folder itself, never a link.
 - A project's pull request is merged only by the user's tap on the merge button, by the bot
@@ -154,8 +157,9 @@ and Linux less, so explain each step plainly: what it does and what to expect.
   that those hooks fire inside a job. Bare commands in a root shell install for root, not for
   Friday: use `su - friday` first. That mistake was made once and undone.
 - Looked at and not installed: A1 Gallery (browser-only sign-in), Playwright (a browser on the
-  server, outside the sandbox) and 21st (an API key for every build). Each also needs jobs to be
-  allowed to call an outside tool server, which they are not. Ask the owner before any of them.
+  server, outside the sandbox). Each also needs jobs to be allowed to call an outside tool
+  server, which they are not. Ask the owner before either. 21st is used without one: its
+  command-line tool, from a build's shell, with `API_KEY_21ST`. Never run for real yet.
 - `prompts.DESIGN` is added to build runs: the rules for work with a user interface. It names no
   particular skill, so it holds whichever design plugins are installed.
 
@@ -174,6 +178,8 @@ and Linux less, so explain each step plainly: what it does and what to expect.
     access after it is made: to add a permission, make a new token and delete the old one.
   - `RENDER_API_KEY` is scoped to services, deploys, monitoring and workspaces. Check its expiry
     in Render's dashboard.
+- **`API_KEY_21ST`**, for component lookups in builds, in the same `.env`. Its expiry was not
+  recorded: check 21st.dev's settings. Without it a build simply is not told about 21st.
 - **`GROQ_API_KEY`**, for voice notes, in the same `.env`. Its expiry was not recorded: check
   Groq's console. Without a working key the bot says it cannot turn the voice note into text.
   When one runs out, the Deploy job reports that the service refused it. Renew it the same way

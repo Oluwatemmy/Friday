@@ -89,6 +89,21 @@ what they find.
 4. Add motion last, and only where it helps the user.
 You cannot open a browser here, so nobody has looked at the result: say so in your final message."""
 
+# Added to the system prompt of build runs when API_KEY_21ST is set.
+USE_21ST = """
+
+For interface work you may look up components on 21st.dev from the shell. The key is already in \
+the environment variable API_KEY_21ST: never print it, write it to a file or commit it.
+- `npx --yes @21st-dev/cli search "<one thing, in plain words>" --json` finds components. Search \
+for one section or component at a time, such as "pricing table" or "settings form".
+- `npx --yes @21st-dev/cli get <id>` prints one component's code. The user's plan allows only \
+two of these a day. Search first and compare the results, and get the code only for something \
+that is hard to build well. Build buttons, cards, heroes and simple sections yourself. When the \
+allowance is used up, build the rest yourself.
+Take structure and behaviour from it, never the visual style: restyle every component with this \
+project's own fonts, colours, spacing and radius, and build the first screen's main section \
+yourself. If a command fails, carry on without it and say so in your final message."""
+
 # Added to the system prompt of the conversation only.
 CHAT = """
 
