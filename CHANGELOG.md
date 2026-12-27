@@ -6,7 +6,7 @@ up; documentation-only pull requests are left out.
 
 ## 2026-12-27
 
-- Friday's own deploy waits up to two hours for a running job, up from 20 minutes: a long build made a deploy give up. The deploy script changed, so it needs installing by hand once.
+- Friday's own deploy waits up to two hours for a running job, up from 20 minutes: a long build made a deploy give up. The deploy script changed, so it needs installing by hand once. (#36)
 - No **Deploy** button for a project with nothing to host, such as a phone app: its build or its deploy records that in `nothing-to-host.txt` in the project folder. (#33)
 - A build is told plainly that `outbox/` is how a file reaches you and that it needs no tool for it: the second Android build fetched the signed APK and left it beside the repositories. The message for a merge offers **Deploy** only once no pull request is open, and the merge button says so when the project is busy. Every stage is told that you are on a phone and cannot reach the server, so it must not send you there for a command or a file, and a build is told to delete downloads and build outputs it no longer needs. (#32)
 - Android builds are told to publish the APK as a release, which the sandbox can download, and to keep the signing key in the repository's secrets instead of committing it. Found by the first real Android build. (#31)
