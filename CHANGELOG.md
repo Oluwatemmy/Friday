@@ -6,7 +6,7 @@ up; documentation-only pull requests are left out.
 
 ## 2026-12-27
 
-- In the conversation you can ask in plain words to see your projects, open one or rename one. Opening sends its card and makes your next messages go to it.
+- In the conversation you can ask in plain words to see your projects, open one or rename one. Opening sends its card and makes your next messages go to it. (#38)
 - Friday's own deploy waits up to two hours for a running job, up from 20 minutes: a long build made a deploy give up. The deploy script changed, so it needs installing by hand once. (#36)
 - With `API_KEY_21ST` set, a build may look up interface components on 21st.dev from its shell. The key reaches build jobs only. (#35)
 - A build with a user interface is told to decide a design direction first, use real content with empty, loading and error states, review it with the installed design skills, and add motion last. On the server, three more plugins were installed for the `friday` user: `ponytail`, `interfaces` and `emil`. (#34)
