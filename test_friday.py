@@ -1168,6 +1168,9 @@ def test_files_left_in_the_outbox_are_sent_once():
         assert (prompts.DESIGN in appended(mode)) == (mode == "build"), mode  # so are the rules for an interface
     # The browser runs on GitHub, never on the server, and only when the build asks for it.
     assert "workflow_dispatch only" in prompts.DESIGN and "at most twice" in prompts.DESIGN
+    # An issue is read by someone who was not in the chat, and by anyone: full, and with nothing private.
+    assert "was not in this chat" in prompts.CHAT and "nothing private" in prompts.CHAT
+    assert f"https://github.com/{config.ISSUES_REPO}" in prompts.CHAT and "never a guess" in prompts.CHAT
     assert "Linux runners only" in prompts.SEND_FILES and "private repository" in prompts.SEND_FILES
 
 
