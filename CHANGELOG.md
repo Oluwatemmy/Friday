@@ -4,6 +4,10 @@ What changed in Friday, newest first, by the day it was merged. Each line ends w
 request. Add a line here in every pull request that changes what the bot does or how it is set
 up; documentation-only pull requests are left out.
 
+## 2026-12-28
+
+- `/chat` and **Back to chat** say which conversation carries on, and show up to five earlier ones as buttons to switch to. Asked for in issue #45. (#46)
+
 ## 2026-12-27
 
 - An issue drafted in the conversation shows its bold headings properly in Telegram, and is filed with a label: `bug` for a problem, `enhancement` for an idea. (#44)

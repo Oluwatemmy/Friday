@@ -310,7 +310,7 @@ Day to day:
 | `/plan <idea>` | Skips research and plans your own idea |
 | `/projects` | Opens the menu of your saved projects |
 | `/rename <name>` | Gives the open project a new name. Its folder and repositories keep theirs |
-| `/chat` | Leaves the open project. Your messages go to the conversation again |
+| `/chat` | Leaves the open project. Your messages go to the conversation again: it names the one that carries on, and shows up to five others as buttons to switch to |
 | `/new` | Starts a fresh conversation. The earlier one is kept for `/resume` |
 | `/resume` | Lists your last 10 conversations, each under a short name the agent gave it. Tap one to carry on with it |
 | `/stop` | Stops the running job or reply. If several are running, it asks which one |

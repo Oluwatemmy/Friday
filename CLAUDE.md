@@ -36,7 +36,9 @@ gets six in-process tools, defined in `agent.py`: `start_research` and `start_pl
 makes the bot run `gh issue create` on Friday's own repository (`file_issue`), with the label
 `bug` or `enhancement` from the draft's kind (`ISSUE_LABELS`). Each
 conversation's Claude session is listed in the `conversations` table: `/new` starts another and
-`/resume` puts an earlier session back on the hidden row.
+`/resume` puts an earlier session back on the hidden row. `/chat` leaves a project and carries
+on with the session on the hidden row: its reply names that conversation and offers the others
+(`back_in_chat` in `bot.py`).
 
 A deploy starts only from the **Deploy** button and puts `main` online, never a branch. A
 project with nothing to host (a phone app, a command-line tool) gets no button: a build or a
@@ -219,7 +221,7 @@ and Linux less, so explain each step plainly: what it does and what to expect.
 
 ## Where the work stands
 
-Last updated 2026-12-27. Change this section in any pull request that makes it out of date.
+Last updated 2026-12-28. Change this section in any pull request that makes it out of date.
 
 Done and running on the server:
 
