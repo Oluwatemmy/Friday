@@ -34,7 +34,7 @@ What changed and when is in [CHANGELOG.md](CHANGELOG.md).
 - **Research.** Searches the web for existing products, gaps and complaints, then sends 3 to 6 project ideas as buttons along with the full findings as a file.
 - **Planning.** Writes a `PLAN.md` covering scope, tech stack, architecture, repositories and an ordered task list. Nothing is built until you approve it.
 - **Building.** Creates private GitHub repositories, implements the plan on a branch, runs the code and its tests, and opens a pull request for each repository.
-- **Follow-ups in plain language.** While a project is open, any message you send continues it: "use Postgres instead", "fix the failing test". `/chat` takes you back to the conversation.
+- **Follow-ups in plain language.** While a project is open, any message you send continues it: "use Postgres instead", "fix the failing test". Its status message says "Working", since a follow-up may be only a question. `/chat` takes you back to the conversation.
 - **Your skills come along.** Every skill and plugin skill installed in your Claude Code is available to the agent in each stage.
 - **Fixes its own pull requests.** One tap sends the agent back to address review comments and failing checks on the pull requests it opened.
 - **Sends you files.** A build can hand you a file on Telegram. An Android app arrives as an APK you install: GitHub Actions builds it in the app's repository, and each later change sends an updated one.

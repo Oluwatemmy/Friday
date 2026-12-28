@@ -6,6 +6,7 @@ up; documentation-only pull requests are left out.
 
 ## 2026-12-28
 
+- A message to a built project shows "Working" and "Follow-up done", no longer "Building" and "Build done": it is often only a question. (#49)
 - An issue drafted in the conversation is written in full for a reader who was not in the chat: what was asked, how it works now, what is wanted, why, where, and what is not decided. It reads the relevant part of its own code on GitHub first, and names the files involved. (#47)
 - `/chat` and **Back to chat** say which conversation carries on, and show up to five earlier ones as buttons to switch to. Asked for in issue #45. (#46)
 

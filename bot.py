@@ -536,6 +536,17 @@ def outcome_of(mode: str, is_error: bool, prs: str | None) -> str:
     return "done"
 
 
+def job_words(mode: str, project) -> tuple[str, str]:
+    """What the status message calls a job while it runs, and once it has ended.
+
+    A message to a project that already has a pull request runs as a build, because it may need
+    the shell, but it is often only a question: calling it "Building" misled the owner.
+    """
+    if mode == "build" and project["prs"]:
+        return "Working", "Follow-up"
+    return DOING.get(mode, ""), mode.capitalize()
+
+
 def status_text(title: str, line: str, action: str = "") -> str:
     """The status message as Telegram HTML: the project in bold, how it stands, and the step it is on.
 
@@ -554,6 +565,7 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
     bot = app.bot
     project = db.get(project_id)
     title = project["title"]
+    doing, did = job_words(mode, project)
     started = time.monotonic()
     last_edit = 0.0
     status = None
@@ -579,7 +591,7 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
                 await bot.send_chat_action(chat_id, ChatAction.TYPING)
             else:
                 await status.edit_text(
-                    status_text(title, f"\u23f3 {DOING[mode]} \u00b7 {minutes} min", action), parse_mode="HTML"
+                    status_text(title, f"\u23f3 {doing} \u00b7 {minutes} min", action), parse_mode="HTML"
                 )
         except TelegramError:
             pass
@@ -591,7 +603,7 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
         try:
             if status:
                 mark = "\u2705" if outcome == "done" else "\u26a0\ufe0f"
-                line = f"{mark} {mode.capitalize()} {outcome} \u00b7 {minutes} min"
+                line = f"{mark} {did} {outcome} \u00b7 {minutes} min"
                 await status.edit_text(status_text(title, line), parse_mode="HTML")
             if note:
                 await bot.send_message(chat_id, note)
@@ -603,7 +615,7 @@ async def run_stage(app: Application, chat_id: int, project_id: int, mode: str, 
             await bot.send_chat_action(chat_id, ChatAction.TYPING)
         else:
             status = await bot.send_message(
-                chat_id, status_text(title, f"\u23f3 {DOING[mode]} \u00b7 starting"), parse_mode="HTML"
+                chat_id, status_text(title, f"\u23f3 {doing} \u00b7 starting"), parse_mode="HTML"
             )
         result = await asyncio.wait_for(
             run_agent(

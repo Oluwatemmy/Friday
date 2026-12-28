@@ -780,6 +780,13 @@ def test_deploy_waits_for_a_first_merge():
         bot.gh_json = real
 
 
+def test_a_message_to_a_built_project_is_not_called_a_build():
+    assert bot.job_words("build", {"prs": None}) == ("Building", "Build")  # the first build
+    assert bot.job_words("build", {"prs": "https://github.com/me/shop/pull/1"}) == ("Working", "Follow-up")
+    assert bot.job_words("deploy", {"prs": "https://github.com/me/shop/pull/1"}) == ("Deploying", "Deploy")
+    assert bot.job_words("chat", {"prs": None}) == ("", "Chat")  # a conversation shows no status message
+
+
 def test_earlier_conversations_are_listed_and_can_be_resumed():
     import asyncio
     from types import SimpleNamespace
