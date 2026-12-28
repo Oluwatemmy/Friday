@@ -204,10 +204,11 @@ and Linux less, so explain each step plainly: what it does and what to expect.
   - `RENDER_API_KEY` is scoped to services, deploys, monitoring and workspaces. Check its expiry
     in Render's dashboard.
 - **`FRIDAY_ISSUES_TOKEN`**, for issues about Friday itself, in the same `.env`. A fine-grained
-  token on the owner's personal account, for the `Oluwatemmy/Friday` repository only, with
-  Issues (read and write). The server's `GH_TOKEN` cannot do this: it belongs to the
-  organization and cannot write to a repository outside it. Not created yet. Record its
-  expiry here when it is.
+  token named `Friday-Issue` on the owner's personal account, for the `Oluwatemmy/Friday`
+  repository only, with Issues (read and write). It expires on 2027-12-25. The server's
+  `GH_TOKEN` cannot do this: it belongs to the organization and cannot write to a repository
+  outside it. Added on the server on 2026-12-27. Renew it the same way as `GH_TOKEN`. Proven
+  the same day: the conversation drafted an issue, and the owner's tap filed it as #43.
 - **`API_KEY_21ST`**, for component lookups in builds, in the same `.env`. Its expiry was not
   recorded: check 21st.dev's settings. Without it a build simply is not told about 21st.
 - **`GROQ_API_KEY`**, for voice notes, in the same `.env`. Its expiry was not recorded: check
@@ -282,8 +283,6 @@ Ideas raised and not started. Ask the owner before building any of them:
   screenshots through `outbox/` without being told to. That second APK installed on the owner's phone as
   an update over the first, so the signing key in the repository's secrets works. Not yet seen:
   `nothing-to-host.txt` hiding the Deploy button.
-- Filing an issue from the conversation: the draft, the button and `gh issue create` with the
-  second token. Never run against real GitHub.
 - Screenshots from GitHub Actions: a build adding the Playwright workflow, reading the
   screenshots and sending them. Never run.
 - Not yet tried in a real chat: an image, a voice note through Groq, `title.txt` naming a new
