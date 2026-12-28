@@ -936,7 +936,7 @@ def test_conversation_has_no_shell_and_starts_only_research_and_plan():
         # It can list the projects, open one (which only changes where messages go) and rename one.
         cards = []
 
-        async def send_card(chat_id, text, reply_markup=None):
+        async def send_card(chat_id, text, reply_markup=None, parse_mode=None):
             cards.append(text)
 
         telegram = SimpleNamespace(send_message=send_card)
@@ -973,11 +973,17 @@ def test_conversation_has_no_shell_and_starts_only_research_and_plan():
             config.ISSUES_TOKEN = "issues-token"
             assert manage("draft_issue", {"title": " ", "body": "It did X."}).startswith("Not drafted")
             assert len(cards) == 1 and 5 not in bot.ISSUE_DRAFTS
-            assert "Only their tap" in manage("draft_issue", {"title": "Wrong  reply", "body": "It did X."})
-            assert bot.ISSUE_DRAFTS[5] == ("Wrong reply", "It did X.") and "It did X." in cards[1] and not ran
+            draft = {"title": "Wrong  reply", "body": "**What happened**\nIt did X.", "kind": "Problem"}
+            assert "Only their tap" in manage("draft_issue", draft)
+            assert bot.ISSUE_DRAFTS[5] == ("Wrong reply", draft["body"], "bug") and not ran
+            assert "<b>What happened</b>" in cards[1] and "**" not in cards[1]  # shown as Telegram shows bold
             assert bot.file_issue(*bot.ISSUE_DRAFTS[5]) == (True, "https://github.com/me/friday/issues/7")
             (command, token), = ran
             assert command[:5] == ["gh", "issue", "create", "--repo", config.ISSUES_REPO] and token == "issues-token"
+            assert command[-2:] == ["--label", "bug"]
+            manage("draft_issue", {"title": "T", "body": "B", "kind": "anything else"})
+            assert bot.ISSUE_DRAFTS[5][2] == "" and bot.file_issue(*bot.ISSUE_DRAFTS[5])[0]
+            assert "--label" not in ran[-1][0]  # an unknown kind is filed without a label
         finally:
             config.ISSUES_TOKEN, bot.subprocess.run = old_token, real_run
             bot.ISSUE_DRAFTS.clear()

@@ -230,13 +230,15 @@ def open_prs(project) -> list[str]:
 
 
 # ponytail: drafts live in memory, so a restart drops one that was not filed yet. Ask again.
-ISSUE_DRAFTS: dict[int, tuple[str, str]] = {}  # chat id -> the draft that chat was last shown
+ISSUE_DRAFTS: dict[int, tuple[str, str, str]] = {}  # chat id -> the draft that chat was last shown
+ISSUE_LABELS = {"problem": "bug", "idea": "enhancement"}  # both exist in a new GitHub repository
 
 
-def file_issue(title: str, body: str) -> tuple[bool, str]:
+def file_issue(title: str, body: str, label: str = "") -> tuple[bool, str]:
     """File one issue on Friday's own repository. Returns whether it worked, and its link or the reason."""
     done = subprocess.run(
-        ["gh", "issue", "create", "--repo", config.ISSUES_REPO, "--title", title, "--body", body],
+        ["gh", "issue", "create", "--repo", config.ISSUES_REPO, "--title", title, "--body", body]
+        + (["--label", label] if label else []),
         capture_output=True, text=True, stdin=subprocess.DEVNULL,
         env={**os.environ, "GH_TOKEN": config.ISSUES_TOKEN},
     )
@@ -773,10 +775,11 @@ async def manage_from_chat(bot, chat_id: int, name: str, args: dict) -> str:
             return "Not drafted: FRIDAY_ISSUES_TOKEN is not set in .env. Tell the user it needs setting up once."
         if not title or not body:
             return "Not drafted: give a title and a body."
-        ISSUE_DRAFTS[chat_id] = (title, body)
+        ISSUE_DRAFTS[chat_id] = (title, body, ISSUE_LABELS.get(str(args.get("kind") or "").strip().lower(), ""))
         await bot.send_message(
             chat_id,
-            f"Issue for {config.ISSUES_REPO}. Anyone can read it once filed.\n\n{title}\n\n{body}",
+            to_html(f"Issue for {config.ISSUES_REPO}. Anyone can read it once filed.\n\n**{title}**\n\n{body}"),
+            parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("File this issue", callback_data="issue:0")]]),
         )
         return (

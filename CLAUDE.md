@@ -33,7 +33,8 @@ to the open project (the `active` table), or to the conversation when none is op
 gets six in-process tools, defined in `agent.py`: `start_research` and `start_plan`,
 `list_projects`, `open_project` and `rename_project`, and `draft_issue` (all four in
 `manage_from_chat` in `bot.py`). `draft_issue` shows the user a draft; their tap on its button
-makes the bot run `gh issue create` on Friday's own repository (`file_issue`). Each
+makes the bot run `gh issue create` on Friday's own repository (`file_issue`), with the label
+`bug` or `enhancement` from the draft's kind (`ISSUE_LABELS`). Each
 conversation's Claude session is listed in the `conversations` table: `/new` starts another and
 `/resume` puts an earlier session back on the hidden row.
 
