@@ -990,15 +990,21 @@ def test_conversation_has_no_shell_and_starts_only_research_and_plan():
             config.ISSUES_TOKEN = "issues-token"
             assert manage("draft_issue", {"title": " ", "body": "It did X."}).startswith("Not drafted")
             assert len(cards) == 1 and 5 not in bot.ISSUE_DRAFTS
-            draft = {"title": "Wrong  reply", "body": "**What happened**\nIt did X.", "kind": "Problem"}
+            # A short draft is sent back: it names what is missing and shows the user nothing.
+            short = manage("draft_issue", {"title": "Wrong reply", "body": "**How it works now**\nIt did X."})
+            assert short.startswith("Not drafted") and "What is wanted, Where in the code" in short
+            full = "**How it works now**\nIt did X.\n\n**What is wanted**\nY.\n\n**Where in the code**\nbot.py"
+            assert "limit is 3000" in manage("draft_issue", {"title": "Wrong reply", "body": full + "x" * 3000})
+            assert len(cards) == 1 and 5 not in bot.ISSUE_DRAFTS
+            draft = {"title": "Wrong  reply", "body": full, "kind": "Problem"}
             assert "Only their tap" in manage("draft_issue", draft)
             assert bot.ISSUE_DRAFTS[5] == ("Wrong reply", draft["body"], "bug") and not ran
-            assert "<b>What happened</b>" in cards[1] and "**" not in cards[1]  # shown as Telegram shows bold
+            assert "<b>How it works now</b>" in cards[1] and "**" not in cards[1]  # shown as Telegram shows bold
             assert bot.file_issue(*bot.ISSUE_DRAFTS[5]) == (True, "https://github.com/me/friday/issues/7")
             (command, token), = ran
             assert command[:5] == ["gh", "issue", "create", "--repo", config.ISSUES_REPO] and token == "issues-token"
             assert command[-2:] == ["--label", "bug"]
-            manage("draft_issue", {"title": "T", "body": "B", "kind": "anything else"})
+            manage("draft_issue", {"title": "T", "body": full, "kind": "anything else"})
             assert bot.ISSUE_DRAFTS[5][2] == "" and bot.file_issue(*bot.ISSUE_DRAFTS[5])[0]
             assert "--label" not in ran[-1][0]  # an unknown kind is filed without a label
         finally:

@@ -37,7 +37,9 @@ makes the bot run `gh issue create` on Friday's own repository (`file_issue`), w
 `bug` or `enhancement` from the draft's kind (`ISSUE_LABELS`). `prompts.CHAT` lists what a
 draft's body must hold; the owner found the first ones too short (2026-12-28). It tells the
 conversation to read Friday's code on GitHub first, with its web tools: the repository is
-public, and the path guard keeps file tools out of the release folder on the server. Each
+public, and the path guard keeps file tools out of the release folder on the server. The prompt
+alone did not work (issue #48 was as short as before), so `manage_from_chat` refuses a body
+without the headings in `ISSUE_HEADINGS`, or over 3000 characters, and says what is missing. Each
 conversation's Claude session is listed in the `conversations` table: `/new` starts another and
 `/resume` puts an earlier session back on the hidden row. `/chat` leaves a project and carries
 on with the session on the hidden row: its reply names that conversation and offers the others
