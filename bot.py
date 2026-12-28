@@ -232,6 +232,9 @@ def open_prs(project) -> list[str]:
 # ponytail: drafts live in memory, so a restart drops one that was not filed yet. Ask again.
 ISSUE_DRAFTS: dict[int, tuple[str, str, str]] = {}  # chat id -> the draft that chat was last shown
 ISSUE_LABELS = {"problem": "bug", "idea": "enhancement"}  # both exist in a new GitHub repository
+# A draft without these is sent back to the conversation. The prompt alone was not enough: the
+# first drafts after it were as short as before.
+ISSUE_HEADINGS = ("How it works now", "What is wanted", "Where in the code")
 
 
 def file_issue(title: str, body: str, label: str = "") -> tuple[bool, str]:
@@ -782,11 +785,20 @@ async def manage_from_chat(bot, chat_id: int, name: str, args: dict) -> str:
         # The conversation reads web pages and the repository is public, so it only drafts:
         # the user reads the text first, and the bot files it on their tap.
         title = " ".join(str(args.get("title") or "").split())[:120]
-        body = str(args.get("body") or "").strip()[:3000]
+        body = str(args.get("body") or "").strip()
         if not config.ISSUES_TOKEN:
             return "Not drafted: FRIDAY_ISSUES_TOKEN is not set in .env. Tell the user it needs setting up once."
         if not title or not body:
             return "Not drafted: give a title and a body."
+        missing = [heading for heading in ISSUE_HEADINGS if heading.lower() not in body.lower()]
+        if missing:
+            return (
+                f"Not drafted: the body has no heading {', '.join(missing)}. Read the part of the code this is "
+                f"about at https://github.com/{config.ISSUES_REPO} with your web tools, then call draft_issue "
+                "again with every heading your instructions list, each one written in full."
+            )
+        if len(body) > 3000:  # the draft is shown in one Telegram message
+            return f"Not drafted: the body is {len(body)} characters and the limit is 3000. Shorten it."
         ISSUE_DRAFTS[chat_id] = (title, body, ISSUE_LABELS.get(str(args.get("kind") or "").strip().lower(), ""))
         await bot.send_message(
             chat_id,

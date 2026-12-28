@@ -47,7 +47,9 @@ CHAT_MANAGES = {
                        {"id": int, "title": str}),
     "draft_issue": (
         "Draft an issue about Friday itself, for its own repository, which anyone can read. The user "
-        "is shown the draft with a button, and only their tap files it. kind is \"problem\" or \"idea\".",
+        "is shown the draft with a button, and only their tap files it. kind is \"problem\" or \"idea\". "
+        "Read the code the report is about first. The body needs every heading your instructions list and "
+        "is refused without them.",
         {"title": str, "body": str, "kind": str},
     ),
 }
