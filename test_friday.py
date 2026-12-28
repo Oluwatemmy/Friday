@@ -787,6 +787,61 @@ def test_a_message_to_a_built_project_is_not_called_a_build():
     assert bot.job_words("chat", {"prs": None}) == ("", "Chat")  # a conversation shows no status message
 
 
+def test_buttons_under_a_result_are_the_ones_the_job_asked_for():
+    import asyncio
+    from types import SimpleNamespace
+
+    folder = tempfile.mkdtemp()
+    pid = db.create(81, "Shop", "build")
+    db.update(pid, status="done", prs="https://github.com/me/shop/pull/1", workdir=folder)
+    labels = lambda asked, said="": [row[0].text for row in bot.reply_buttons(db.get(pid), asked, said)]
+    try:
+        assert bot.take_buttons(folder) is None  # no file
+        # Without a file: the bot's buttons only under a message that names a pull request.
+        assert labels(None, "It is a Kotlin function.") == []
+        assert labels(None, "Opened https://github.com/me/shop/pull/1")[0] == "Merge the pull request"
+        # An empty file means no buttons, whatever is open.
+        (Path(folder) / "buttons.txt").write_text("\n")
+        assert bot.take_buttons(folder) == [] and labels([]) == [] and not (Path(folder) / "buttons.txt").exists()
+        # The bot's own buttons by name, then replies. Deploy is asked for but not allowed: it is left out.
+        (Path(folder) / "buttons.txt").write_text("Merge\ndeploy\n  Yes, add   the backend \n" + "x" * 60 + "\nfifth")
+        asked = bot.take_buttons(folder)
+        assert asked == ["Merge", "deploy", "Yes, add the backend"]  # three at most, tidied
+        assert labels(asked) == ["Merge the pull request", "Yes, add the backend"]
+        assert bot.QUICK[pid] == ["Yes, add the backend"]
+
+        # Tapping a reply sends it to the project as the user's message. An old button says so.
+        sent, started = [], []
+
+        async def say(chat_id, text, **kwargs):
+            sent.append(text)
+
+        async def answer():
+            pass
+
+        async def fake_start(context, chat_id, project_id, mode, prompt):
+            started.append((project_id, mode, prompt))
+
+        real, bot.start_stage = bot.start_stage, fake_start
+        try:
+            for index in (0, 5):
+                tapped = SimpleNamespace(
+                    callback_query=SimpleNamespace(data=f"say:{pid}:{index}", answer=answer),
+                    effective_chat=SimpleNamespace(id=81),
+                    effective_user=SimpleNamespace(id=config.ALLOWED_USER_ID),
+                )
+                asyncio.run(bot.on_button(tapped, SimpleNamespace(bot=SimpleNamespace(send_message=say))))
+        finally:
+            bot.start_stage = real
+        assert started == [(pid, "build", "Yes, add the backend")] and "too old" in sent[-1]
+    finally:
+        bot.QUICK.clear()
+        db.delete(pid)
+        import shutil
+
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def test_earlier_conversations_are_listed_and_can_be_resumed():
     import asyncio
     from types import SimpleNamespace
@@ -1185,6 +1240,7 @@ def test_files_left_in_the_outbox_are_sent_once():
     assert "was not in this chat" in prompts.CHAT and "nothing private" in prompts.CHAT
     assert f"https://github.com/{config.ISSUES_REPO}" in prompts.CHAT and "never a guess" in prompts.CHAT
     assert "Linux runners only" in prompts.SEND_FILES and "private repository" in prompts.SEND_FILES
+    assert "buttons.txt" in prompts.SEND_FILES and "no button is better" in prompts.SEND_FILES
 
 
 def test_build_runs_point_to_the_deploy_button_when_there_is_one():

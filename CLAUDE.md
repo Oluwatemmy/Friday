@@ -65,7 +65,11 @@ message of a new conversation, are asked to write two to five words to `title.tx
 bot reads once and removes. `/rename` changes a project's name by hand.
 
 A built project's pull requests get buttons from `pr_buttons` in `bot.py`: merge and fix while
-one is open, **Deploy** once none is. The bot merges on the user's tap; no agent does. A job
+one is open, **Deploy** once none is. Under a build's or a follow-up's result the job chooses among
+them: it writes `buttons.txt` (read once by `take_buttons`), naming `merge`, `fix` or `deploy`, or
+giving a short reply that the user can send with one tap (`reply_buttons`, the `say` action). The
+job only chooses: each of the bot's buttons is still shown and honoured only when `pr_buttons` allows
+it, and a reply goes back to the same job that wrote it. The project's card always has them all. The bot merges on the user's tap; no agent does. A job
 with a shell can leave files in `outbox/`, which are sent on Telegram after its last message:
 this is how an Android APK, built by GitHub Actions in the app's repository, reaches the user.
 

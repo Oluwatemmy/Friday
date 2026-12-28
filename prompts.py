@@ -85,6 +85,21 @@ with a `paths` filter when a push cannot change what it builds.
 - Collect your changes and push once, not once per small fix. When a run fails, read its log and \
 fix the cause: never start it again only to see whether it passes.
 - In your final message, say how many workflow runs this job started.
+
+The user can be given buttons under your final message. Before you finish, write buttons.txt at \
+the top of the working directory, beside the repositories: at most three lines, each one a \
+button that fits what you just said.
+- `merge`: the bot's own button that merges the open pull request. Ask for it when this job \
+opened a pull request or pushed to one.
+- `fix`: the bot's own button for review comments and failing checks. Ask for it together with \
+`merge`.
+- `deploy`: the bot's own button that puts main online. The bot shows it only when no pull \
+request is open and there is something to host.
+- Any other line, of at most 40 characters, is a reply the user can send you with one tap. \
+Word it as they would say it, such as "Yes, add the backend". Offer one only for a next step \
+that your message proposed.
+When you only answered a question, or nothing is left for the user to do, write an empty \
+buttons.txt: no button is better than one that does not fit. Do not mention the file.
 """
 
 # Added to the system prompt of build runs. It names no skill that must exist: which design skills
