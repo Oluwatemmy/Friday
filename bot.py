@@ -402,7 +402,7 @@ async def send_outbox(bot, chat_id: int, workdir: str) -> None:
 
 
 async def after_build(bot, chat_id: int, project, result: AgentResult) -> None:
-    rows = pr_buttons(project)
+    rows = reply_buttons(project, take_buttons(project["workdir"]), result.text)
     await send_long(bot, chat_id, result.text, reply_markup=InlineKeyboardMarkup(rows) if rows else None)
     await send_outbox(bot, chat_id, project["workdir"])
 
@@ -471,6 +471,40 @@ def pr_buttons(project, deploy: bool = True) -> list:
     if deploy and can_deploy(project) and not waiting:
         rows.append([InlineKeyboardButton("Deploy", callback_data=f"deploy:{pid}")])
     return rows
+
+
+# ponytail: quick replies live in memory, so a restart makes old ones say "type it". A table if that annoys.
+QUICK: dict[int, list[str]] = {}  # project id -> the replies offered under its last result
+
+
+def take_buttons(workdir: str) -> list[str] | None:
+    """The buttons the job asked for in buttons.txt, or None if it wrote no file. The file is removed once read."""
+    path = Path(workdir) / "buttons.txt"
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        path.unlink()
+    except OSError:
+        return None
+    return [" ".join(line.split())[:40] for line in text.splitlines() if line.strip()][:3]
+
+
+def reply_buttons(project, asked: list[str] | None, said: str = "") -> list:
+    """The buttons under a build's result: the ones the job asked for, so that they fit what it said.
+
+    "merge", "fix" and "deploy" are the bot's own buttons, shown only if pr_buttons would show them
+    now. Any other line is a reply the user can send with one tap. A job that wrote no file gets
+    the bot's buttons only when its message names a pull request: an answer to a question gets none.
+    """
+    own = pr_buttons(project)
+    if asked is None:
+        return own if PR_URL.search(said) else []
+    words = {line.lower() for line in asked}
+    rows = [row for row in own if row[0].callback_data.split(":")[0] in words]
+    QUICK[project["id"]] = [line for line in asked if line.lower() not in ("merge", "fix", "deploy")]
+    return rows + [
+        [InlineKeyboardButton(text, callback_data=f"say:{project['id']}:{index}")]
+        for index, text in enumerate(QUICK[project["id"]])
+    ]
 
 
 def projects_menu(chat_id: int):
@@ -1141,6 +1175,15 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             )
             return
         await start_stage(context, chat_id, project["id"], "build", prompts.build(config.GITHUB_OWNER))
+    elif action == "say":
+        # A reply the job offered. It goes to the same project as if the user had typed it.
+        offered = QUICK.get(project["id"], [])
+        index = int(rest[0]) if rest and rest[0].isdigit() else -1
+        if not 0 <= index < len(offered):
+            await context.bot.send_message(chat_id, "That button is too old. Type the message instead.")
+            return
+        await context.bot.send_message(chat_id, f"You: {offered[index]}")
+        await start_stage(context, chat_id, project["id"], project["stage"], offered[index])
     elif action == "fix":
         if not can_fix(project):
             await context.bot.send_message(chat_id, "There is no finished pull request to fix for this project right now.")

@@ -6,6 +6,7 @@ up; documentation-only pull requests are left out.
 
 ## 2026-12-28
 
+- The buttons under a build's or a follow-up's answer are chosen by the job to fit it: the merge, fix and deploy buttons when they apply, one-tap replies for a next step it proposed, and none under a plain answer. Asked for in issue #48. (#51)
 - The bot sends an issue draft back to the conversation when it lacks the sections on how it works now, what is wanted and where in the code. Telling it to write in full was not enough. (#50)
 - A message to a built project shows "Working" and "Follow-up done", no longer "Building" and "Build done": it is often only a question. (#49)
 - An issue drafted in the conversation is written in full for a reader who was not in the chat: what was asked, how it works now, what is wanted, why, where, and what is not decided. It reads the relevant part of its own code on GitHub first, and names the files involved. (#47)
