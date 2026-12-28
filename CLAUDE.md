@@ -46,7 +46,8 @@ on with the session on the hidden row: its reply names that conversation and off
 A deploy starts only from the **Deploy** button and puts `main` online, never a branch. A
 project with nothing to host (a phone app, a command-line tool) gets no button: a build or a
 deploy writes `nothing-to-host.txt` in the project folder, and `can_deploy` in `bot.py` looks for it. A
-follow-up message to a built project runs as a build: it holds no hosting token and, with the
+follow-up message to a built project runs as a build (its status message says "Working", from
+`job_words` in `bot.py`): it holds no hosting token and, with the
 sandbox on, cannot reach the hosting services, so its prompt tells it to send the user to the
 button. The backend on Render follows `main` by itself after the first deploy. The frontend on
 Vercel does not, because Vercel's free plan cannot follow a repository owned by a GitHub
