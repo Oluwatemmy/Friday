@@ -817,9 +817,33 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text("I am your assistant, and I research, plan and build projects for you.\n\n" + HELP)
 
 
+def resume_buttons(chat_id: int, skip: str | None = None) -> list:
+    """One button per earlier conversation, the latest first, leaving out the one with the session `skip`."""
+    return [
+        # updated_at is "2026-12-26 20:15:12": the month, day, hour and minute are enough to tell them apart
+        [InlineKeyboardButton(f"{row['title'][:40]} \u00b7 {row['updated_at'][5:16]}", callback_data=f"resume:{row['id']}")]
+        for row in db.conversations(chat_id)
+        if row["session_id"] != skip
+    ]
+
+
+def back_in_chat(chat_id: int) -> tuple[str, InlineKeyboardMarkup | None]:
+    """Leave the open project. Returns what to say: which conversation carries on, and the others to switch to."""
+    db.clear_active(chat_id)
+    session = chat_project(chat_id)["session_id"]
+    current = next((row for row in db.conversations(chat_id) if session and row["session_id"] == session), None)
+    others = resume_buttons(chat_id, skip=session)[:5]
+    text = "Back in chat. Your messages come to me now, not to a project.\n\n" + (
+        f"Carrying on with \"{current['title']}\"." if current else "This is a fresh conversation."
+    )
+    if others:
+        text += " Tap another to switch to it, or send /new for a fresh one."
+    return text, InlineKeyboardMarkup(others) if others else None
+
+
 async def cmd_chat(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    db.clear_active(update.effective_chat.id)
-    await update.message.reply_text("Back in chat. Your messages come to me now, not to a project.")
+    text, buttons = back_in_chat(update.effective_chat.id)
+    await update.message.reply_text(text, reply_markup=buttons)
 
 
 async def cmd_new(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -835,15 +859,10 @@ async def cmd_new(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def cmd_resume(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """List the earlier conversations. Tapping one makes it the conversation again."""
-    rows = db.conversations(update.effective_chat.id)
-    if not rows:
+    buttons = resume_buttons(update.effective_chat.id)
+    if not buttons:
         await update.message.reply_text("No earlier conversations yet.")
         return
-    buttons = [
-        # updated_at is "2026-12-26 20:15:12": the month, day, hour and minute are enough to tell them apart
-        [InlineKeyboardButton(f"{row['title'][:40]} \u00b7 {row['updated_at'][5:16]}", callback_data=f"resume:{row['id']}")]
-        for row in rows
-    ]
     await update.message.reply_text(
         "Your conversations, the latest first (times in UTC). Tap one to carry on with it.",
         reply_markup=InlineKeyboardMarkup(buttons),
@@ -990,8 +1009,8 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await query.edit_message_text(text, reply_markup=buttons)
         return
     if action == "chat":
-        db.clear_active(chat_id)
-        await context.bot.send_message(chat_id, "Back in chat. Your messages come to me now, not to a project.")
+        text, buttons = back_in_chat(chat_id)
+        await context.bot.send_message(chat_id, text, reply_markup=buttons)
         return
     if action == "issue":
         draft = ISSUE_DRAFTS.pop(chat_id, None)

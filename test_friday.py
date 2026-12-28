@@ -807,6 +807,16 @@ def test_earlier_conversations_are_listed_and_can_be_resumed():
     labels = [row[0].text for row in said[-1][1].inline_keyboard]
     assert labels[0].startswith("capital of Peru") and len(labels) == 2
 
+    # /chat says which conversation carries on, and offers the others. With none going, all of them.
+    asyncio.run(bot.cmd_chat(update, None))
+    assert "fresh conversation" in said[-1][0] and len(said[-1][1].inline_keyboard) == 2
+    db.update(bot.chat_project(63)["id"], session_id="s-new")
+    db.set_active(63, db.create(63, "A project", "plan"))
+    asyncio.run(bot.cmd_chat(update, None))
+    assert 'Carrying on with "gym plan"' in said[-1][0] and db.get_active(63) is None
+    assert [row[0].text[:15] for row in said[-1][1].inline_keyboard] == ["capital of Peru"]
+    db.update(bot.chat_project(63)["id"], session_id=None)
+
     def tap(row, chat_id=63):
         query = SimpleNamespace(data=f"resume:{row['id']}", answer=answer, edit_message_text=say)
         tapped = SimpleNamespace(
