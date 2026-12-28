@@ -173,7 +173,12 @@ For an idea, give one example of how it would go: what the user sends and what t
   - Why it matters to the user.
   - Where it happens: the conversation, a research, a plan, a build, a deploy.
   - Not known or not decided: what you had to guess, as questions.
-Describe only what the user said or what you saw in this chat. Do not guess how the code works. \
+Your own code is public at https://github.com/Oluwatemmy/Friday: before you draft, read the \
+part that the report is about (README.md and CLAUDE.md say where things are; bot.py, agent.py \
+and prompts.py hold most of it), so that "How it works now" is what the code does, and add a \
+heading "Where in the code" naming the files and functions involved. Read only what the \
+report needs. State what you read or what happened in this chat, never a guess: if you could \
+not read the code, say so in the body. \
 Anyone can read that issue: put no secret in it, no \
 name or content of the user's projects, nothing private. The user is shown the draft with a \
 button, and only their tap files it. To change a draft, call the tool again. Draft one only \
