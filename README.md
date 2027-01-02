@@ -31,6 +31,7 @@ What changed and when is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Conversation.** Any message is answered like a personal assistant would, with web search when it needs current facts. Say "research invoicing tools for freelancers" or "plan a habit tracker" and it starts that project for you, no command needed.
 - **Images and voice notes.** Send a screenshot or a photo, with or without a caption, and it looks at it. Send a voice note and it is turned into text and treated as if you had typed it.
+- **Video links.** Send a link to a video on YouTube, Instagram, TikTok or X, with what you want done with it. It listens to the video, looks at pictures taken from it when `ffmpeg` is installed, and works from both.
 - **Research.** Searches the web for existing products, gaps and complaints, then sends 3 to 6 project ideas as buttons along with the full findings as a file.
 - **Planning.** Writes a `PLAN.md` covering scope, tech stack, architecture, repositories and an ordered task list. Nothing is built until you approve it.
 - **Building.** Creates private GitHub repositories, implements the plan on a branch, runs the code and its tests, and opens a pull request for each repository.
@@ -108,7 +109,7 @@ All settings live in `.env`.
 | `JOB_TIMEOUT_MINUTES` | No | `180` | A job is stopped after this many minutes. Reply to continue it |
 | `PR_WATCH_MINUTES` | No | `2` | How often the bot looks at the open pull requests it made, for new review comments, failed checks and merges. `0` turns it off |
 | `FRIDAY_ISSUES_TOKEN` | No | | Lets you file an issue about the bot itself from the conversation. A fine-grained GitHub token for the bot's own repository only, with one permission: Issues, read and write. It stays in the bot and reaches no job |
-| `GROQ_API_KEY` | No | | Lets the bot listen to voice notes. A free key from [console.groq.com](https://console.groq.com/keys). Each voice note's audio is sent to Groq to be turned into text |
+| `GROQ_API_KEY` | No | | Lets the bot listen to voice notes and to linked videos. A free key from [console.groq.com](https://console.groq.com/keys). The audio of each is sent to Groq to be turned into text |
 | `MAX_CONCURRENT_JOBS` | No | `2` | How many projects may work at the same time. Progress reports and conversation replies are not counted |
 | `GH_TOKEN` | No | | A fine-grained GitHub token used instead of `gh auth login`. Meant for a server |
 | `GITHUB_OWNER` | No | | Create repositories under this organization instead of your personal account |
@@ -328,6 +329,13 @@ When you ask it to research a topic for project ideas, or to plan a project, it 
 **Reporting a problem with the bot.** With `FRIDAY_ISSUES_TOKEN` set, tell the conversation what it or a job did wrong and ask it to make an issue. It writes a title and a full description (what you asked for, how it works now, what is wanted, why, where in the code, and what is still unclear), after reading the relevant part of its own public code, and shows them (the bot sends a draft back to be rewritten when it leaves those parts out) to you with a **File this issue** button. A problem is filed with the label `bug` and an idea with `enhancement`. Nothing is filed until you tap it, and the issue goes to the bot's own repository, which is public: read the draft first. To change the draft, say what to change. It cannot change its own code.
 
 **Voice notes.** With `GROQ_API_KEY` set, a voice note or an audio file is turned into text by Groq's Whisper model. The bot shows you the text it heard, then treats it as a typed message. Without the key it says so. Other kinds of message (videos, stickers, other files) are answered with a line saying it cannot open them.
+
+**Video links.** With `GROQ_API_KEY` set, a message with a link to YouTube, Instagram, TikTok or X makes the bot download the video in its smallest form with [yt-dlp](https://github.com/yt-dlp/yt-dlp), send its sound to Groq, and hand the words, the title and the description on with your message. The download is deleted straight away. What this does not do:
+
+- Without `ffmpeg` on the machine it hears and does not see: anything only shown on screen is missed, and about an hour of video is the limit (Groq takes 25 MB).
+- With `ffmpeg` (on Ubuntu: `sudo apt install ffmpeg`) the video is taken at up to 720 lines and 24 pictures spread over its length are saved in `uploads/video/` for the agent to open. They replace the pictures of the video before. Something shown between two of them is still missed. The limit is a 400 MB download.
+- A post made of pictures, with no video, is not fetched: send a screenshot of it.
+- These sites often refuse a download from a server, Instagram, TikTok and X most of all. The bot then says it could not get the sound and carries on with the link alone.
 
 Each reply is a full agent run, so expect a few seconds before it answers. One reply at a time: a message sent while it is still answering is refused, not queued.
 

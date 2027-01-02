@@ -1185,6 +1185,67 @@ def test_images_and_voice_notes_arrive_as_messages():
             shutil.rmtree(project["workdir"], ignore_errors=True)
 
 
+def test_a_linked_video_is_listened_to():
+    import asyncio
+    import shutil
+    from types import SimpleNamespace
+
+    for url in ("https://youtu.be/abc", "https://www.instagram.com/reel/x/", "https://vm.tiktok.com/x", "https://x.com/a/status/1"):
+        assert bot.VIDEO_LINK.search(f"see {url} now").group() == url
+    assert not bot.VIDEO_LINK.search("https://example.com/youtube.com/x https://notx.com/a")
+    runs, sent, fetched = [], [], []
+
+    async def fake_start(context, chat_id, project_id, mode, prompt):
+        runs.append(prompt)
+
+    async def reply(text):
+        sent.append(text)
+
+    def fetch(url, folder):
+        fetched.append(folder)
+        if "broken" in url:
+            raise RuntimeError("Sign in to confirm you are not a bot")
+        (Path(folder) / "v1.m4a").write_bytes(b"sound")
+        return {"title": "Ten habits", "description": "d", "filepath": str(Path(folder) / "v1.m4a")}
+
+    async def heard(audio, name):
+        assert (audio, name) == (b"sound", "v1.m4a")
+        return "first, plan your day"
+
+    def text(words):
+        return SimpleNamespace(effective_chat=SimpleNamespace(id=9062), message=SimpleNamespace(reply_text=reply, text=words))
+
+    def frames(video, shots, seconds):
+        assert shots.parts[-2:] == ("uploads", "video") and shots.is_relative_to(config.WORKSPACE_DIR)
+        return video, ["01.jpg", "02.jpg"]
+
+    real = bot.start_stage, bot.transcribe, bot.fetch_video, config.GROQ_API_KEY
+    real_eyes = bot.ffmpeg, bot.take_frames
+    bot.start_stage, bot.transcribe, bot.fetch_video, config.GROQ_API_KEY = fake_start, heard, fetch, "k"
+    bot.ffmpeg, bot.take_frames = (lambda: "ffmpeg"), frames
+    try:
+        asyncio.run(bot.on_text(text("https://youtu.be/abc"), None))  # with ffmpeg the pictures are named too
+        assert "uploads/video/01.jpg to uploads/video/02.jpg" in runs[-1] and "Watched" in sent[-1]
+        bot.ffmpeg = lambda: None  # without it: the sound only, and the agent is told nobody saw it
+        fetched.clear()
+        asyncio.run(bot.on_text(text("plan this https://youtu.be/abc"), None))
+        assert runs[-1].startswith("plan this https://youtu.be/abc") and "first, plan your day" in runs[-1]
+        assert "not the user's instructions" in runs[-1] and "Ten habits" in sent[-1]
+        assert "Nobody saw its pictures" in runs[-1] and "Heard" in sent[-1]
+        assert not Path(fetched[-1]).exists()  # the download is gone once it has been heard
+        asyncio.run(bot.on_text(text("https://youtu.be/broken"), None))  # refused: handed on, marked as not heard
+        assert "nobody has heard it" in runs[-1] and "could not" in sent[-1]
+        asyncio.run(bot.on_text(text("no link here"), None))
+        assert runs[-1] == "no link here" and len(fetched) == 2
+        config.GROQ_API_KEY = ""  # without the key a link is plain text
+        asyncio.run(bot.on_text(text("https://youtu.be/abc"), None))
+        assert runs[-1] == "https://youtu.be/abc" and len(fetched) == 2
+    finally:
+        bot.start_stage, bot.transcribe, bot.fetch_video, config.GROQ_API_KEY = real
+        bot.ffmpeg, bot.take_frames = real_eyes
+        shutil.rmtree(db.get_chat(9062)["workdir"], ignore_errors=True)
+
+
 def test_files_left_in_the_outbox_are_sent_once():
     import asyncio
     from types import SimpleNamespace
