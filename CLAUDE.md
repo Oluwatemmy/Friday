@@ -60,6 +60,15 @@ whoever gets the message, and the prompt names it for the agent's Read tool. A v
 turned into text by Groq (`GROQ_API_KEY`, in the bot process only), shown back, and handled as
 typed. Any other kind of message gets a one-line refusal.
 
+A text message with a link to YouTube, Instagram, TikTok or X (`VIDEO_LINK` in `bot.py`) is
+listened to before it is handed on: `fetch_video` runs `yt-dlp` as its own process with an
+almost empty environment, because it reads pages from the internet, and takes the smallest
+form that has sound, under 24 MB. Groq turns it into text, and `with_video` adds the title,
+the description and the words to the message, marked as material from the internet. The
+download lives in a temporary folder and is gone when the function returns. Nobody sees the
+pictures: frames would need `ffmpeg` on the server, and the owner was told so on 2027-01-02.
+When the download fails the message goes on with a note that nobody heard the video.
+
 Names come from the agent. The first run of a `/research` or `/plan` project, and the first
 message of a new conversation, are asked to write two to five words to `title.txt`, which the
 bot reads once and removes. `/rename` changes a project's name by hand.
@@ -224,14 +233,14 @@ and Linux less, so explain each step plainly: what it does and what to expect.
   the same day: the conversation drafted an issue, and the owner's tap filed it as #43.
 - **`API_KEY_21ST`**, for component lookups in builds, in the same `.env`. Its expiry was not
   recorded: check 21st.dev's settings. Without it a build simply is not told about 21st.
-- **`GROQ_API_KEY`**, for voice notes, in the same `.env`. Its expiry was not recorded: check
+- **`GROQ_API_KEY`**, for voice notes and linked videos, in the same `.env`. Its expiry was not recorded: check
   Groq's console. Without a working key the bot says it cannot turn the voice note into text.
   When one runs out, the Deploy job reports that the service refused it. Renew it the same way
   as `GH_TOKEN`, and update the date here.
 
 ## Where the work stands
 
-Last updated 2026-12-28. Change this section in any pull request that makes it out of date.
+Last updated 2027-01-02. Change this section in any pull request that makes it out of date.
 
 Done and running on the server:
 
@@ -298,6 +307,10 @@ Ideas raised and not started. Ask the owner before building any of them:
   `nothing-to-host.txt` hiding the Deploy button.
 - Screenshots from GitHub Actions: a build adding the Playwright workflow, reading the
   screenshots and sending them. Never run.
+- Listening to a linked video, on the server. Only the download was run, on the laptop, for
+  one YouTube video. Not known: whether YouTube, Instagram, TikTok and X let the server's
+  address download at all, and whether YouTube keeps working without a JavaScript runtime
+  for yt-dlp (it warned about that and still downloaded).
 - Not yet tried in a real chat: an image, a voice note through Groq, `title.txt` naming a new
   project or a new conversation, and `/rename`. (`/resume` reopening an earlier session was seen on 2026-12-27.)
 - The deploy stage, in part. Never run yet: the refusal of a delete or of a paid Render plan.

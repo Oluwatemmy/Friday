@@ -4,6 +4,10 @@ What changed in Friday, newest first, by the day it was merged. Each line ends w
 request. Add a line here in every pull request that changes what the bot does or how it is set
 up; documentation-only pull requests are left out.
 
+## 2027-01-02
+
+- A link to a video on YouTube, Instagram, TikTok or X is listened to: the bot downloads it with yt-dlp, Groq turns its sound into text, and the words go on with the message. New dependency: `yt-dlp`. (#52)
+
 ## 2026-12-28
 
 - The buttons under a build's or a follow-up's answer are chosen by the job to fit it: the merge, fix and deploy buttons when they apply, one-tap replies for a next step it proposed, and none under a plain answer. Asked for in issue #48. (#51)
