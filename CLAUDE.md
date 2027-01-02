@@ -65,8 +65,13 @@ listened to before it is handed on: `fetch_video` runs `yt-dlp` as its own proce
 almost empty environment, because it reads pages from the internet, and takes the smallest
 form that has sound, under 24 MB. Groq turns it into text, and `with_video` adds the title,
 the description and the words to the message, marked as material from the internet. The
-download lives in a temporary folder and is gone when the function returns. Nobody sees the
-pictures: frames would need `ffmpeg` on the server, and the owner was told so on 2027-01-02.
+download lives in a temporary folder and is gone when the function returns. When `ffmpeg` is
+on the machine (the owner asked for Friday to see, 2027-01-02) the video is taken at up to
+720 lines, and `take_frames` cuts it into a small sound file for Groq and `FRAMES` pictures
+in `uploads/video/` of whoever gets the message, replacing those of the video before. Without
+`ffmpeg` nothing is seen and the message says so. `ffmpeg` is a system package: the owner
+installs it by hand. A post made of pictures is not fetched: yt-dlp takes videos only, and
+Instagram and X show pictures only to a logged-in account.
 When the download fails the message goes on with a note that nobody heard the video.
 
 Names come from the agent. The first run of a `/research` or `/plan` project, and the first
@@ -307,8 +312,9 @@ Ideas raised and not started. Ask the owner before building any of them:
   `nothing-to-host.txt` hiding the Deploy button.
 - Screenshots from GitHub Actions: a build adding the Playwright workflow, reading the
   screenshots and sending them. Never run.
-- Listening to a linked video, on the server. Only the download was run, on the laptop, for
-  one YouTube video. Not known: whether YouTube, Instagram, TikTok and X let the server's
+- Listening to and looking at a linked video, on the server. Only the download and the cut
+  into sound and pictures were run, on the laptop, for one YouTube video. `ffmpeg` is not
+  installed on the server yet (2027-01-02). Not known: whether YouTube, Instagram, TikTok and X let the server's
   address download at all, and whether YouTube keeps working without a JavaScript runtime
   for yt-dlp (it warned about that and still downloaded).
 - Not yet tried in a real chat: an image, a voice note through Groq, `title.txt` naming a new

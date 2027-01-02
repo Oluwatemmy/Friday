@@ -31,7 +31,7 @@ What changed and when is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Conversation.** Any message is answered like a personal assistant would, with web search when it needs current facts. Say "research invoicing tools for freelancers" or "plan a habit tracker" and it starts that project for you, no command needed.
 - **Images and voice notes.** Send a screenshot or a photo, with or without a caption, and it looks at it. Send a voice note and it is turned into text and treated as if you had typed it.
-- **Video links.** Send a link to a video on YouTube, Instagram, TikTok or X, with what you want done with it. It listens to the video and works from what is said in it.
+- **Video links.** Send a link to a video on YouTube, Instagram, TikTok or X, with what you want done with it. It listens to the video, looks at pictures taken from it when `ffmpeg` is installed, and works from both.
 - **Research.** Searches the web for existing products, gaps and complaints, then sends 3 to 6 project ideas as buttons along with the full findings as a file.
 - **Planning.** Writes a `PLAN.md` covering scope, tech stack, architecture, repositories and an ordered task list. Nothing is built until you approve it.
 - **Building.** Creates private GitHub repositories, implements the plan on a branch, runs the code and its tests, and opens a pull request for each repository.
@@ -332,8 +332,9 @@ When you ask it to research a topic for project ideas, or to plan a project, it 
 
 **Video links.** With `GROQ_API_KEY` set, a message with a link to YouTube, Instagram, TikTok or X makes the bot download the video in its smallest form with [yt-dlp](https://github.com/yt-dlp/yt-dlp), send its sound to Groq, and hand the words, the title and the description on with your message. The download is deleted straight away. What this does not do:
 
-- It hears, it does not see. Anything only shown on screen is missed, and a post made of pictures has nothing to hear: send a screenshot of it.
-- About an hour of video is the limit (Groq takes 25 MB).
+- Without `ffmpeg` on the machine it hears and does not see: anything only shown on screen is missed, and about an hour of video is the limit (Groq takes 25 MB).
+- With `ffmpeg` (on Ubuntu: `sudo apt install ffmpeg`) the video is taken at up to 720 lines and 24 pictures spread over its length are saved in `uploads/video/` for the agent to open. They replace the pictures of the video before. Something shown between two of them is still missed. The limit is a 400 MB download.
+- A post made of pictures, with no video, is not fetched: send a screenshot of it.
 - These sites often refuse a download from a server, Instagram, TikTok and X most of all. The bot then says it could not get the sound and carries on with the link alone.
 
 Each reply is a full agent run, so expect a few seconds before it answers. One reply at a time: a message sent while it is still answering is refused, not queued.

@@ -6,7 +6,7 @@ up; documentation-only pull requests are left out.
 
 ## 2027-01-02
 
-- A link to a video on YouTube, Instagram, TikTok or X is listened to: the bot downloads it with yt-dlp, Groq turns its sound into text, and the words go on with the message. New dependency: `yt-dlp`. (#52)
+- A link to a video on YouTube, Instagram, TikTok or X is listened to: the bot downloads it with yt-dlp, Groq turns its sound into text, and the words go on with the message. With `ffmpeg` installed it also takes 24 pictures from the video for the agent to look at. New dependency: `yt-dlp`. (#52)
 
 ## 2026-12-28
 
